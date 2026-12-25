@@ -19,7 +19,8 @@ line={
 'snow':cloud+'M9 18v3M13 18v3M17 18v3M7.7 19.5h2.6M11.7 19.5h2.6M15.7 19.5h2.6','plus':'M12 5v14M5 12h14',
  'wind':'M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7','hot':'M10 14V5a2 2 0 1 1 4 0v9a4 4 0 1 1-4 0zM12 9v8','offline':cloud+'M4 21L20 3',
 }
-solid={'maps':'M12 2l8 19-8-4.4L4 21z','prev':'M20 4v16L8 12zM4 4h3v16H4z','next':'M4 4v16l12-8zM17 4h3v16h-3z','play':'M6 3l15 9-15 9z','pause':'M6 4h4v16H6zM14 4h4v16h-4z'}
+# The Android Auto logo is a trademark of Google LLC. Outline from Simple Icons (CC0).
+solid={'auto':'M12 0c-.6 0-1.11.32-1.39.8L.48 18.4a1.6 1.6 0 0 0 1.39 2.4h2l7.7-13.58.43-.77 8.13 14.35h2a1.6 1.6 0 0 0 1.39-2.4L13.39.8A1.6 1.6 0 0 0 12 0zM12 7.47l-9.07 16 .54.53L12 20.8l8.53 3.2.54-.53z','maps':'M12 2l8 19-8-4.4L4 21z','prev':'M20 4v16L8 12zM4 4h3v16H4z','next':'M4 4v16l12-8zM17 4h3v16h-3z','play':'M6 3l15 9-15 9z','pause':'M6 4h4v16H6zM14 4h4v16h-4z'}
 speaker='M3 9v6h4l5 5V4L7 9z'
 W='#FFFFFFFF'
 def stroke(d): return f'<path android:strokeColor="{W}" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="{d}"/>'

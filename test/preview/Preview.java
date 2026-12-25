@@ -110,6 +110,7 @@ public class Preview {
             base(); Context.P.m.remove("set up"); Media.on = false; Context.P.m.put("nogps", true); Weather.W = null; shot(n + "-first-start", z[0], z[1]);
             base(); phone(Logic.Link.OFF, null); shot(n + "-simple", z[0], z[1]);
             base(); phone(Logic.Link.ON, null); Media.car = true; shot(n + "-simple-new", z[0], z[1]);
+            base(); phone(Logic.Link.ON, null); Media.car = true; shot(n + "-song-help", z[0], z[1], "Open the music app");
             base(); phone(Logic.Link.ON, Logic.Turn.of(1240, 13, 0, 2, "Mahatma Gandhi Road", 118300, "12:42 PM")); Media.car = Media.named = Phone.shares = true; drive(152, 107.9); Context.P.m.put("limit", 90); shot(n + "-simple-route", z[0], z[1]);
             base(); phone(Logic.Link.FAILED, null); Context.P.m.put("light", true); shot(n + "-simple-light", z[0], z[1], "All apps", "Settings");
             base(); Context.P.m.put("simple", true); shot(n + "-simple-no-app", z[0], z[1]);

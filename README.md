@@ -67,7 +67,7 @@ To set it up, while parked:
 1. Install Open Headunit from its [releases on GitHub](https://github.com/andreknieriem/open-headunit/releases). Its Play Store version can't share directions.
 2. Open it and connect the phone once.
 3. For directions, open its Settings, Advanced, Navigation, **Share navigation with apps**, and choose Car Home.
-4. For song names, open its Settings, Advanced, Audio, and turn on **AA now playing on media session**.
+4. For song names, open its Settings, Advanced, Audio, turn on **AA now playing on media session**, and tap **Save**. This also keeps the Play and Pause button right when you pause on the phone.
 5. Keep its **Use as Car Launcher** off, so that the Home button opens Car Home.
 
 The same steps are in Car Home's Settings under Android Auto. Open Headunit doesn't tell other apps about CarPlay, so the phone button and directions work with Android Auto only.
@@ -89,6 +89,8 @@ To show figures from Fuel Log in your own build, sign both apps with the same ke
 ## Credits
 
 Weather and air quality data by [Open-Meteo.com](https://open-meteo.com/), licence CC BY 4.0.
+
+Android Auto and its logo are trademarks of Google LLC. This app is not made or approved by Google. Logo outline from [Simple Icons](https://simpleicons.org/).
 
 Speed and distance come from GPS and fuel figures are estimates. Trust your car's own instruments, and don't use the display while driving.
 

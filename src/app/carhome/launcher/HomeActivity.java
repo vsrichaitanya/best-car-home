@@ -396,7 +396,7 @@ public class HomeActivity extends Activity {
         ((GradientDrawable) auto.getBackground()).setColor(p.accent);
         FrameLayout b = button(auto, "", 0, 0, w, h, this::openPhone);
         b.setOnLongClickListener(v -> letGo());
-        phoneIcon = icon(b, R.drawable.ic_phone, (w - 76) / 2, top, 76, p.bg);
+        phoneIcon = icon(b, R.drawable.ic_auto, (w - 76) / 2, top, 76, p.bg);
         text(b, "Android Auto", 8, top + 86, w - 16, 60, 50, bold, p.bg, Gravity.CENTER);
         phoneText = text(b, "", 8, top + 152, w - 16, 32, 24, medium, p.bg, Gravity.CENTER);
     }
@@ -487,7 +487,7 @@ public class HomeActivity extends Activity {
             w = (w - 12) / 2;
             FrameLayout f = panel(root, at[0], at[1], w, h), b = button(f, "", 0, 0, w, h, this::openPhone);
             b.setOnLongClickListener(v -> letGo());
-            phoneIcon = icon(b, R.drawable.ic_phone, (w - 46) / 2, (h - 78) / 2, 46, p.accent);
+            phoneIcon = icon(b, R.drawable.ic_auto, (w - 46) / 2, (h - 78) / 2, 46, p.accent);
             phoneText = text(b, "", 2, (h - 78) / 2 + 51, w - 4, 26, 21, bold, p.ink, Gravity.CENTER);
             muteTile = panel(root, at[0] + at[2] - w, at[1], w, h);
         } else {
@@ -712,7 +712,7 @@ public class HomeActivity extends Activity {
     private void showMedia() {
         if (root == null) return;
         MediaController m = media.allowed ? media.current() : null;
-        boolean on = m != null ? media.on(m) : !media.allowed && getSystemService(AudioManager.class).isMusicActive();
+        boolean on = m != null ? media.on(m) : !media.allowed && (media.phone ? media.heard() : media.sound());
         if (!media.allowed) {
             set(song, "Show song names");
             set(songState, "Tap to allow");
@@ -833,9 +833,18 @@ public class HomeActivity extends Activity {
         words("Android Auto",
             "Android Auto runs in the app Open Headunit. Connect the phone there once, while parked.",
             "Tap Android Auto or Map to open it. Hold Android Auto to disconnect, or Map for the display's own maps.",
-            "To see songs from Spotify and other players, open its Settings, Advanced, Audio, and turn on \u201cAA now playing on media session\u201d.",
+            "To see songs from Spotify and other players, open its Settings, Advanced, Audio, turn on \u201cAA now playing on media session\u201d and tap Save.",
             "To see turns on the Map button, open its Settings, Advanced, Navigation, \u201cShare navigation with apps\u201d, and choose Car Home. The Play Store version doesn't have this.",
             "Keep \u201cUse as Car Launcher\u201d off there, or the Home button may open it instead.");
+    }
+
+    private void openSongHelp() {
+        words("Song names",
+            "Open Headunit keeps the song to itself until this is turned on. It is needed once, while parked:",
+            "1.  Open the app Open Headunit, and its Settings.",
+            "2.  Under Advanced, Audio, turn on \u201cAA now playing on media session\u201d.",
+            "3.  Tap Save. Without that, the switch goes back off.",
+            "4.  Play a song on the phone. Its name and artist then show on this screen.");
     }
 
     // ---- Music and sound ----
@@ -845,7 +854,7 @@ public class HomeActivity extends Activity {
             return;
         }
         MediaController m = media.current();
-        if (Media.isPhone(m) && !Media.named(m)) { openPhoneHelp(); return; }
+        if (Media.isPhone(m) && !Media.named(m)) { openSongHelp(); return; }
         openApp(m == null ? media.lastApp() : m.getPackageName());
     }
 
@@ -863,6 +872,7 @@ public class HomeActivity extends Activity {
     private void key(int code) {
         if (muted && phoneHeld && code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) { mute(); return; }
         boolean sent = media.press(code);
+        showMedia();
         if (sent || code != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) return;
         // Nothing was playing. If the last player does not wake up by itself, open it.
         main.postDelayed(() -> {
@@ -893,15 +903,15 @@ public class HomeActivity extends Activity {
         boolean heard = phoneApp && media.heard();
         muted(am.requestAudioFocus(focus, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED || heard);
         if (heard) holdPhone();
-        // Another app says it is playing too. It goes quiet when asked, so sound that is left comes from the phone.
-        else if (phoneApp && phone.on()) main.postDelayed(() -> { if (muted && !phoneHeld && media.sound()) holdPhone(); }, 1000);
+        // It may play without having said so, or together with another app. This key can't start it by mistake.
+        else if (phoneApp && phone.on() && media.sound()) media.pausePhone();
     }
 
     private void holdPhone() {
         media.toggle(false);
         phoneHeld = true;
         showMedia();
-        main.postDelayed(() -> { if (muted && phoneHeld && media.sound()) media.pausePhone(); }, 6000);
+        main.postDelayed(() -> { if (muted && phoneHeld && media.heard()) media.pausePhone(); }, 6000);
     }
 
     private void volume(boolean on) {

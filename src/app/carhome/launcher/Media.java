@@ -25,9 +25,11 @@ final class Media {
     boolean allowed;
     /** True while a phone is connected through Open Headunit. */
     boolean phone;
-    /** What the phone was just told to do: its sound takes a few seconds to follow. */
-    private boolean told;
-    private long until;
+    /** Whether the phone's music plays, as far as is known, and when it was last told to play or pause. */
+    private boolean plays, sounded;
+    private long told = -EVENT, seen = -1;
+    /** How long the phone may take to say what it did, and how long its sound may take to follow. */
+    private static final long EVENT = 1500, SOUND = 5000;
 
     Media(Context c, Runnable onChange) { this.c = c; this.onChange = onChange; }
 
@@ -97,7 +99,7 @@ final class Media {
         String last = lastApp();
         for (MediaController m : watched) {
             if (isPhone(m)) car = m;
-            if (playing(m)) {
+            if (isPhone(m) ? plays() : playing(m)) {
                 if (m.getSessionToken().equals(newest)) return remember(m);
                 if (first == null) first = m;
             } else if (paused == null && m.getPackageName().equals(last) && title(m) != null) {
@@ -138,7 +140,9 @@ final class Media {
     /** False while Open Headunit only says that a phone is there: naming the song has to be turned on in its settings. */
     static boolean named(MediaController m) {
         MediaMetadata d = m.getMetadata();
-        return d != null && (!TextUtils.isEmpty(d.getText(MediaMetadata.METADATA_KEY_ALBUM)) || d.getLong(MediaMetadata.METADATA_KEY_DURATION) > 0 || art(m) != null);
+        if (d == null) return false;
+        String t = title(m);
+        return t != null && !t.equals("Android Auto") || !TextUtils.isEmpty(d.getText(MediaMetadata.METADATA_KEY_ALBUM)) || d.getLong(MediaMetadata.METADATA_KEY_DURATION) > 0;
     }
 
     static boolean can(MediaController m, long action) { return m != null && m.getPlaybackState() != null && (m.getPlaybackState().getActions() & action) != 0; }
@@ -150,26 +154,52 @@ final class Media {
 
     boolean sound() { return c.getSystemService(AudioManager.class).isMusicActive(); }
 
-    /**
-     * True if the phone is what is heard now. Open Headunit often says "playing" or "stopped" when the phone's player is
-     * not, so only its "paused" is believed; otherwise there has to be sound that no other app claims.
-     */
+    private MediaController car() {
+        for (MediaController m : watched) if (isPhone(m)) return m;
+        return null;
+    }
+
+    /** True if the phone is what is heard now. */
     boolean heard() {
-        if (SystemClock.elapsedRealtime() < until) return told;
-        if (!sound()) return false;
-        boolean here = phone;
-        for (MediaController m : watched) {
-            if (!isPhone(m)) { if (playing(m)) return false; }
-            else if (playing(m)) here = true;
-            else if (m.getPlaybackState() != null && m.getPlaybackState().getState() == PlaybackState.STATE_PAUSED) return false;
+        if (!plays()) return false;
+        if (SystemClock.elapsedRealtime() < told + EVENT) return true;
+        for (MediaController m : watched) if (!isPhone(m) && playing(m)) return false;
+        return phone || car() != null;
+    }
+
+    /**
+     * Whether the phone's music plays. Open Headunit keeps its sound output open once music has played, so Android goes on
+     * reporting sound after a pause: only silence, and sound that begins, say something. Its "playing" and "paused" are
+     * right at the moment it says them, but it does not always say it. Without either, what the phone was told last counts.
+     */
+    private boolean plays() {
+        long now = SystemClock.elapsedRealtime();
+        if (now < told + EVENT) return plays;
+        MediaController car = car();
+        PlaybackState s = car == null ? null : car.getPlaybackState();
+        int says = s == null ? PlaybackState.STATE_NONE : s.getState();
+        boolean sound = sound();
+        if (sound && !sounded && now > told + SOUND) {
+            boolean other = false;
+            for (MediaController m : watched) other |= !isPhone(m) && playing(m);
+            plays = other ? says == PlaybackState.STATE_PLAYING : says != PlaybackState.STATE_PAUSED;
         }
-        return here;
+        sounded = sound;
+        long at = s == null ? -1 : s.getLastPositionUpdateTime();
+        if (at != seen) {
+            seen = at;
+            if (at >= told && (says == PlaybackState.STATE_PLAYING || says == PlaybackState.STATE_PAUSED)) plays = says == PlaybackState.STATE_PLAYING;
+        }
+        // Directions being spoken look like a stop for a moment. Only when it also names songs does it know better.
+        if (plays && says == PlaybackState.STATE_STOPPED && at >= told && now > at + 2 * EVENT && named(car)) plays = false;
+        if (!sound && now > told + SOUND) plays = false;
+        return plays;
     }
 
     /** Plays or pauses the phone's music with the one key that does both, as a steering wheel does, so no state is needed. */
     void toggle(boolean play) {
-        told = play;
-        until = SystemClock.elapsedRealtime() + 5000;
+        plays = play;
+        told = SystemClock.elapsedRealtime();
         phoneKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
     }
 
@@ -195,6 +225,7 @@ final class Media {
     /** Returns false if there was nothing to control, so the caller can open an app instead. */
     boolean press(int key) {
         MediaController m = allowed ? current() : null;
+        if (m == null && phone && key == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) { toggle(!heard()); return true; }
         if (m == null) {
             AudioManager a = c.getSystemService(AudioManager.class);
             boolean active = a.isMusicActive();
