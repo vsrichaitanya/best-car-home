@@ -147,6 +147,12 @@ final class Media {
 
     static boolean can(MediaController m, long action) { return m != null && m.getPlaybackState() != null && (m.getPlaybackState().getActions() & action) != 0; }
 
+    /** Whether this app has a player open, also while it is paused. */
+    boolean has(String pkg) {
+        for (MediaController m : watched) if (m.getPackageName().equals(pkg)) return true;
+        return false;
+    }
+
     static boolean isPhone(MediaController m) { return m != null && m.getPackageName().equals(Phone.APP); }
 
     /** Whether to show it as playing. */

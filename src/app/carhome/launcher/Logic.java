@@ -86,7 +86,7 @@ final class Logic {
         /** The same screen the other way. */
         Grid as(boolean simple) { return new Grid(width, height, simple); }
 
-        /** Simple has a large map and a button for Android Auto, and no lines that change with the drive. */
+        /** Simple has the map in a column of its own, and buttons for the phone, and no lines that change with the drive. */
         Grid(int width, int height, boolean simple) {
             this.simple = simple;
             this.width = width;
@@ -123,13 +123,32 @@ final class Logic {
             }
             if (!simple) return;
             int[] car = at[CAR], map = at[MAP], air = at[AIR];
-            int auto = Math.round(car[3] * .385f), end = car[1] + car[3];
+            int auto = Math.round(car[3] * .25f), end = car[1] + car[3];
             at[AUTO] = new int[] {car[0], end - auto, car[2], auto};
-            car[3] -= auto + g;
-            air[1] = end - air[3];
-            map[3] = air[1] - g - map[1];
+            at[AIR] = new int[] {car[0], end - auto - g - air[3], car[2], air[3]};
+            car[3] -= auto + air[3] + 2 * g;
+            map[3] = end - map[1];
             at[ROWS] = null;
         }
+    }
+
+    // ---- Apps: which come first ----
+    static final int MOST = 0, RECENT = 1, NAMES = 2;
+    static final String[] ORDER = {"Most used", "Recent", "A to Z"};
+
+    /** Compares two apps by how often and how lately each was opened. Those never opened follow by name. */
+    static int first(int order, int uses, long last, String name, int uses2, long last2, String name2) {
+        int by = order == MOST ? Integer.compare(uses2, uses) : 0;
+        if (by == 0 && order != NAMES) by = Long.compare(last2, last);
+        return by != 0 ? by : name.compareToIgnoreCase(name2);
+    }
+
+    // ---- Where the car is, in two lines: the closest name known, then what is around it ----
+    static String[] place(String... names) {
+        java.util.List<String> known = new java.util.ArrayList<>();
+        for (String n : names) if (n != null && !n.trim().isEmpty() && !known.contains(n.trim())) known.add(n.trim());
+        if (known.isEmpty()) return null;
+        return new String[] {known.get(0), String.join(", ", known.subList(1, Math.min(3, known.size())))};
     }
 
     // ---- Weather: an alert only when it matters, most dangerous first ----

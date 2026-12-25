@@ -9,7 +9,7 @@
     <uses-permission android:name="fuellog.mileage.permission.READ_CAR" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
-    <!-- Which other apps may be looked up: those with an icon, maps, voices, Fuel log and Open Headunit. -->
+    <!-- Which other apps may be looked up: those with an icon, maps, voices, Fuel log, Open Headunit and DiPlay. -->
     <queries>
         <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
         <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.HOME" /></intent>
@@ -17,6 +17,7 @@
         <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
         <package android:name="fuellog.mileage" />
         <package android:name="com.andrerinas.headunitrevived" />
+        <package android:name="com.shihab.diplay" />
     </queries>
     <application android:label="Car Home" android:icon="@mipmap/ic_launcher" android:allowBackup="false" android:theme="@style/Car" android:enableOnBackInvokedCallback="false">
         <activity android:name=".HomeActivity" android:exported="true" android:launchMode="singleTask" android:stateNotNeeded="true" android:resizeableActivity="true"

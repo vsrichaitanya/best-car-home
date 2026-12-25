@@ -27,7 +27,9 @@ public class Preview {
         Phone.mode = Logic.Link.OFF;
         Phone.T = null;
         Phone.shares = false;
-        Media.car = Media.named = false;
+        Media.car = Media.named = Media.carplay = Apps.carplay = false;
+        android.location.Location.fix = null;
+        android.location.LocationManager.on = android.location.Geocoder.here = true;
         Fuel.m = new HashMap<>();
         long now = System.currentTimeMillis();
         Object[] f = {"currency", "$", "as_of", now, "litres_left", 24.5, "litres_known", 1, "kmpl", 15.8, "month_fuel", 1280.0, "last_fill", now - 3 * 86400000L, "service_km_left", 2400.0,
@@ -50,6 +52,12 @@ public class Preview {
     }
 
     static void phone(int mode, Logic.Turn t) { Phone.here = true; Phone.mode = mode; Phone.T = t; }
+
+    /** The position is known, without a change of the colours. */
+    static void fix() {
+        android.location.Location.fix = new android.location.Location();
+        Context.P.m.put("day", Logic.isDay(System.currentTimeMillis(), 17.4483f, 78.3915f));
+    }
 
     static void drive(double kmh, double km) {
         for (int i = 0; i < 1500; i++) DriveService.trip.update(i * 1000L, kmh, km / 1500);
@@ -112,11 +120,14 @@ public class Preview {
             base(); phone(Logic.Link.ON, null); Media.car = true; shot(n + "-simple-new", z[0], z[1]);
             base(); phone(Logic.Link.ON, null); Media.car = true; shot(n + "-song-help", z[0], z[1], "Open the music app");
             base(); phone(Logic.Link.ON, Logic.Turn.of(1240, 13, 0, 2, "Mahatma Gandhi Road", 118300, "12:42 PM")); Media.car = Media.named = Phone.shares = true; drive(152, 107.9); Context.P.m.put("limit", 90); shot(n + "-simple-route", z[0], z[1]);
-            base(); phone(Logic.Link.FAILED, null); Context.P.m.put("light", true); shot(n + "-simple-light", z[0], z[1], "All apps", "Settings");
+            base(); phone(Logic.Link.FAILED, null); Context.P.m.put("light", true); shot(n + "-simple-light", z[0], z[1], "Settings");
             base(); Context.P.m.put("simple", true); shot(n + "-simple-no-app", z[0], z[1]);
+            base(); phone(Logic.Link.ON, null); fix(); Media.car = Media.named = Phone.shares = true; shot(n + "-simple-place", z[0], z[1]);
+            base(); phone(Logic.Link.CONNECTING, null); Apps.carplay = Media.carplay = true; android.location.LocationManager.on = false; shot(n + "-simple-carplay", z[0], z[1], "Apps, Most used", "Apps, Recent");
+            base(); phone(Logic.Link.ON, null); fix(); android.location.Geocoder.here = false; shot(n + "-simple-no-names", z[0], z[1]);
             base(); phone(Logic.Link.OFF, null); Context.P.m.put("simple", false); shot(n + "-phone", z[0], z[1]);
             base(); Context.P.m.put("simple", false); phone(Logic.Link.ON, Logic.Turn.of(1240, 13, 0, 2, "Mahatma Gandhi Road", 118300, "12:42 PM")); drive(52, 7.9); shot(n + "-phone-route", z[0], z[1], "Mute");
-            base(); phone(Logic.Link.FAILED, null); shot(n + "-phone-help", z[0], z[1], "All apps", "Settings", "Android Auto, How to");
+            base(); phone(Logic.Link.FAILED, null); shot(n + "-phone-help", z[0], z[1], "Settings", "Android Auto, How to");
             base(); shot(n + "-about", z[0], z[1], "All apps", "Settings", "About and privacy, Open");
             base(); shot(n + "-voice", z[0], z[1], "All apps", "Settings", "Welcome voice, Off");
         }

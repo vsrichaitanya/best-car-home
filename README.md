@@ -1,6 +1,6 @@
 # Car Home
 
-> **Unofficial test version with Android Auto support.** This is a changed copy of [Car Home by mrtanmaypandey](https://github.com/mrtanmaypandey/car-home), not the official app, and it hasn't been tested on many displays yet.
+> **Unofficial test version with Android Auto and Apple CarPlay buttons.** This is a changed copy of [Car Home by mrtanmaypandey](https://github.com/mrtanmaypandey/car-home), not the official app, and it hasn't been tested on many displays yet.
 >
 > **[⬇ Download CarHome-test.apk](https://github.com/vsrichaitanya/best-car-home/raw/download/CarHome-test.apk)** on the display and open it to install. Uninstall the official Car Home first, which erases its settings. Fuel Log figures don't show in this version. The Releases, website and setup guide linked below are for the official app.
 
@@ -14,7 +14,7 @@ A free, fast home screen for aftermarket Android car displays. It is under 1 MB 
 - Speed while driving, with an optional warning above a limit you choose
 - One tap to your maps app, Work and Home
 - One music panel that controls whichever app is playing, and a big Mute button
-- With the optional Open Headunit app: a button for Android Auto, and the next turn on the Map button
+- With the optional apps Open Headunit and DiPlay: buttons for Android Auto and Apple CarPlay, and a simple layout with every app in one tile
 - Air quality and weather, with alerts for fog, rain, snow, ice and storms
 - Four buttons you can point at any app: hold one to change it
 - Your car's shape and colour, or your own picture
@@ -31,7 +31,7 @@ Pictures are drawn from the app's own code with sample data.
 
 ## Install
 
-You need a car display that runs Android 8.0 or newer. The layout adjusts to wide and upright screens of any size. This is not an Android Auto or CarPlay app, but it works with one: see [Android Auto](#android-auto).
+You need a car display that runs Android 8.0 or newer. The layout adjusts to wide and upright screens of any size. This is not an Android Auto or CarPlay app, but it can open one: see [Android Auto](#android-auto) and [Apple CarPlay](#apple-carplay).
 
 Do this while parked. The [setup guide](https://carhome.bytanmay.com/setup) shows every way to install it, including USB, phone and computer. In short:
 
@@ -51,14 +51,27 @@ Do this while parked. The [setup guide](https://carhome.bytanmay.com/setup) show
 - **Go back to the old home screen:** uninstall Car Home.
 - **Something else:** open an [issue](https://github.com/mrtanmaypandey/car-home/issues) with your display's Android version and screen size.
 
+## Simple layout
+
+Used when Open Headunit or DiPlay is installed. **Settings**, **Layout** switches between Simple and Full.
+
+![Simple layout](docs/simple.png)
+
+- **Time or speed**, with air quality and weather under it.
+- **Android Auto** and **Apple CarPlay**, side by side.
+- **Map**, the full height of the screen. Without a phone it says "Connect to phone". With one, it shows the next turn, or else the road and area you are in. If location is off, it says so, and a tap opens the setting.
+- **All your apps** in one tile. Swipe left for more. Tap the words **Most used** to change to **Recent** or **A to Z**. To hide an app, open Settings, All apps, and hold it. Only apps opened from Car Home are counted.
+
+The place on the map comes from the display's own location, because neither app passes on the phone's. Its name needs internet and the display's place service; without them you see the coordinates.
+
 ## Android Auto
 
-Car Home can't run Android Auto itself. **[Open Headunit](https://github.com/andreknieriem/open-headunit)**, a separate app by another developer, can. When it is installed, Car Home uses a **simple layout**: the time or your speed, a large Android Auto button, the next turn, and the song on your phone.
+Car Home can't run Android Auto itself. **[Open Headunit](https://github.com/andreknieriem/open-headunit)**, a separate app by another developer, can. When it is installed, Car Home uses the [simple layout](#simple-layout).
 
 - **Tap Android Auto** to connect the phone, or to go back to it. **Hold** to disconnect.
 - The **song** and artist come from whatever plays on the phone, such as Spotify. Choosing another playlist is done in Android Auto.
 - **Mute** also pauses the phone's music, and starts it again afterwards.
-- The **Map** button opens Android Auto while the phone is connected. **Hold** it for the display's own maps app. It also shows the next turn, the road and the arrival time while the phone is navigating.
+- The **Map** button opens Android Auto while the phone is connected. **Hold** it for the display's own maps app. While the phone is navigating, it shows the next turn, the road and the arrival time.
 - Prefer the car picture, fuel and parking? Choose **Full** under Settings, **Layout**. Android Auto then has a small button beside Mute.
 - **Work**, **Home**, **Fuel station** and **Parking** still open in the display's own maps app, because Android Auto can't be given a destination.
 
@@ -70,11 +83,20 @@ To set it up, while parked:
 4. For song names, open its Settings, Advanced, Audio, turn on **AA now playing on media session**, and tap **Save**. This also keeps the Play and Pause button right when you pause on the phone.
 5. Keep its **Use as Car Launcher** off, so that the Home button opens Car Home.
 
-The same steps are in Car Home's Settings under Android Auto. Open Headunit doesn't tell other apps about CarPlay, so the phone button and directions work with Android Auto only.
+The same steps are in Car Home's Settings under Android Auto. Directions from the phone work with Android Auto only.
+
+## Apple CarPlay
+
+Car Home can't run CarPlay itself either. **[DiPlay](https://github.com/shihabal3amri/DiPlay)**, a separate app by another developer, can on some displays. Tap **Apple CarPlay** to open it, or to get it from its [releases on GitHub](https://github.com/shihabal3amri/DiPlay/releases).
+
+- DiPlay is an early test version made for BYD cars. Other displays may work, but its developer doesn't support them. It is not certified by Apple.
+- Set it up in DiPlay itself, while parked. Use Android Auto or CarPlay, not both at once.
+- Car Home shows "Connected" and the song only if **Song names** is allowed in its Settings.
+- The next turn on the iPhone doesn't show on the Map button. Tap it to open CarPlay.
 
 ## Privacy
 
-Everything stays on the display, except that your position, rounded to about 1 km, is sent to Open-Meteo to get the weather. See [PRIVACY.md](PRIVACY.md).
+Everything stays on the display, except that your position is sent to Open-Meteo, rounded to about 1 km, to get the weather, and in the simple layout to the display's own place service, to get the name of the road. See [PRIVACY.md](PRIVACY.md).
 
 ## Build it yourself
 
@@ -90,7 +112,7 @@ To show figures from Fuel Log in your own build, sign both apps with the same ke
 
 Weather and air quality data by [Open-Meteo.com](https://open-meteo.com/), licence CC BY 4.0.
 
-Android Auto and its logo are trademarks of Google LLC. This app is not made or approved by Google. Logo outline from [Simple Icons](https://simpleicons.org/).
+Android Auto and its logo are trademarks of Google LLC. Apple and CarPlay are trademarks of Apple Inc. This app is not made or approved by Google or Apple. Logo outline from [Simple Icons](https://simpleicons.org/).
 
 Speed and distance come from GPS and fuel figures are estimates. Trust your car's own instruments, and don't use the display while driving.
 

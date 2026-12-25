@@ -37,6 +37,7 @@ import android.widget.GridView;
 import android.widget.ImageView;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.HorizontalScrollView;
 import android.widget.Toast;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -72,7 +73,16 @@ public class HomeActivity extends Activity {
     /** Four lines on the map button: only the first two without a route. */
     private final TextView[] mapText = new TextView[4];
     private ImageView mapIcon, phoneIcon, art;
-    private TextView phoneText, mapHelp;
+    private TextView phoneText, carText, mapHelp, orderText;
+    /** Every app in the simple layout's own tile, what it was read from, and the order it is shown in. */
+    private List<Apps.App> strip;
+    private String stripOf, stripShown;
+    private HorizontalScrollView stripView;
+    /** Where the car is, in words, and the position those words are for. */
+    private String[] where;
+    private Location whereAt;
+    private long nextWhere;
+    private boolean asking;
     private FrameLayout auto;
     private android.graphics.Bitmap shownArt;
     private String mapsName;
@@ -85,7 +95,7 @@ public class HomeActivity extends Activity {
     private Phone phone;
     private Fuel fuel;
     private Weather weather;
-    private boolean fuelLog, phoneApp, simple;
+    private boolean fuelLog, phoneApp, carApp, simple;
     /** Mute paused the phone's music, so it has to start it again. */
     private boolean phoneHeld;
     private boolean visible, fetching, reading, muted, showHidden;
@@ -102,6 +112,7 @@ public class HomeActivity extends Activity {
         media = new Media(this, this::showMedia);
         phone = new Phone(this, () -> { if (visible) showPhone(); });
         phoneApp = Phone.installed(this);
+        carApp = Apps.installed(this, Apps.CARPLAY);
         phone.start();
         fuel = Fuel.saved(this);
         fuelLog = Fuel.installed(this);
@@ -145,16 +156,18 @@ public class HomeActivity extends Activity {
         DriveService.start(this);
         DriveService.onChange = this::showCar;
         media.start();
-        boolean had = fuelLog, hadPhone = phoneApp;
+        boolean had = fuelLog, hadPhone = phoneApp, hadCar = carApp;
         fuelLog = Fuel.installed(this);
         phoneApp = Phone.installed(this);
+        carApp = Apps.installed(this, Apps.CARPLAY);
         if (phoneApp) phone.ask();
-        boolean differs = had != fuelLog || hadPhone != phoneApp;
+        boolean differs = had != fuelLog || hadPhone != phoneApp || hadCar != carApp;
         if (root != null && (differs || "Settings".equals(sheetName))) {
             boolean settings = "Settings".equals(sheetName);
             if (differs) { build(); fitTag(); }
             if (settings) openSettings();
         }
+        if (root != null && simple) loadStrip();
         if (fuelLog && SystemClock.elapsedRealtime() > fuelRead) readFuel();
         if (!fuelLog) DriveService.log(this).forgetBefore(Store.now() - 40 * 86400000L);
         main.removeCallbacks(everySecond);
@@ -242,8 +255,7 @@ public class HomeActivity extends Activity {
         });
     }
 
-    /** Last known position, else the one saved before, else null. */
-    private double[] place() {
+    private Location lastKnown() {
         Location best = null;
         try {
             LocationManager m = getSystemService(LocationManager.class);
@@ -252,6 +264,42 @@ public class HomeActivity extends Activity {
                 if (l != null && (best == null || l.getElapsedRealtimeNanos() > best.getElapsedRealtimeNanos())) best = l;
             }
         } catch (SecurityException e) { /* Not allowed yet. */ }
+        return best;
+    }
+
+    private boolean locationOn() {
+        LocationManager m = getSystemService(LocationManager.class);
+        return android.os.Build.VERSION.SDK_INT >= 28 ? m.isLocationEnabled() : m.isProviderEnabled(LocationManager.GPS_PROVIDER) || m.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
+    }
+
+    /** Looks up the road and the area the car is in, again after it has moved. The answer can take long without internet. */
+    private void findPlace() {
+        long now = SystemClock.elapsedRealtime();
+        if (asking || now < nextWhere) return;
+        Location at = lastKnown();
+        if (at == null || SystemClock.elapsedRealtimeNanos() - at.getElapsedRealtimeNanos() > 600_000_000_000L || whereAt != null && at.distanceTo(whereAt) < 150) return;
+        asking = true;
+        nextWhere = now + 20000;
+        android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            String[] found = null;
+            try {
+                List<android.location.Address> l = android.location.Geocoder.isPresent() ? new android.location.Geocoder(app, Locale.getDefault()).getFromLocation(at.getLatitude(), at.getLongitude(), 1) : null;
+                if (l != null && !l.isEmpty()) found = Logic.place(l.get(0).getThoroughfare(), l.get(0).getSubLocality(), l.get(0).getLocality(), l.get(0).getAdminArea());
+            } catch (IOException | RuntimeException e) { /* No internet, or a display without this service. */ }
+            String[] words = found;
+            main.post(() -> {
+                asking = false;
+                whereAt = words == null ? null : at;
+                where = words != null ? words : new String[] {String.format(Locale.ROOT, "%.4f, %.4f", at.getLatitude(), at.getLongitude()), "Your position"};
+                showPhone();
+            });
+        }).start();
+    }
+
+    /** Last known position, else the one saved before, else null. */
+    private double[] place() {
+        Location best = lastKnown();
         if (best != null) Store.prefs(this).edit().putFloat("lat", (float) best.getLatitude()).putFloat("lon", (float) best.getLongitude()).apply();
         if (!Store.prefs(this).contains("lat")) return null;
         return new double[] {Store.prefs(this).getFloat("lat", 0), Store.prefs(this).getFloat("lon", 0)};
@@ -342,8 +390,8 @@ public class HomeActivity extends Activity {
         if ("Settings".equals(open)) openSettings(); else if ("All apps".equals(open)) openApps();
     }
 
-    /** Simple is for driving with Android Auto, so it is the usual one when that can run here. */
-    private boolean simple() { return Store.prefs(this).getBoolean("simple", phoneApp); }
+    /** Simple is for driving with a phone, so it is the usual one when Android Auto or CarPlay can run here. */
+    private boolean simple() { return Store.prefs(this).getBoolean("simple", phoneApp || carApp); }
 
     private void buildCar() {
         // The car, the meter around it, and three figures.
@@ -382,7 +430,7 @@ public class HomeActivity extends Activity {
         line(rows, 0, h - 1, w, 2);
     }
 
-    /** The time or the speed, with a large button for Android Auto under it. */
+    /** The time or the speed, with Android Auto and Apple CarPlay under it. */
     private void buildSimple() {
         int w = grid.at[Logic.CAR][2], h = grid.at[Logic.CAR][3], top = (h - 262) / 2;
         FrameLayout f = panel(Logic.CAR);
@@ -391,14 +439,95 @@ public class HomeActivity extends Activity {
         stat[0] = text(f, "", 8, top + 222, w - 16, 32, 24, medium, p.soft, Gravity.CENTER);
 
         h = grid.at[Logic.AUTO][3];
-        top = (h - 190) / 2;
         auto = panel(Logic.AUTO);
         ((GradientDrawable) auto.getBackground()).setColor(p.accent);
-        FrameLayout b = button(auto, "", 0, 0, w, h, this::openPhone);
-        b.setOnLongClickListener(v -> letGo());
-        phoneIcon = icon(b, R.drawable.ic_auto, (w - 76) / 2, top, 76, p.bg);
-        text(b, "Android Auto", 8, top + 86, w - 16, 60, 50, bold, p.bg, Gravity.CENTER);
-        phoneText = text(b, "", 8, top + 152, w - 16, 32, 24, medium, p.bg, Gravity.CENTER);
+        phoneText = projection(0, "Android Auto", R.drawable.ic_auto, this::openPhone);
+        ((View) phoneText.getParent()).setOnLongClickListener(v -> letGo());
+        carText = projection(1, "Apple CarPlay", R.drawable.ic_carplay, this::openCarPlay);
+        put(auto, new View(this), w / 2 - 1, 20, 2, h - 40).setBackgroundColor(p.bg & 0x40FFFFFF);
+    }
+
+    /** Half of the phone tile. Returns the line that says how it is. */
+    private TextView projection(int n, String name, int icon, Runnable tap) {
+        int w = grid.at[Logic.AUTO][2] / 2, h = grid.at[Logic.AUTO][3];
+        float k = Math.max(1, Math.min(1.5f, Math.min(w / 220f, h / 157f)));
+        int top = Math.round((h - 134 * k) / 2);
+        FrameLayout b = button(auto, "", n * w, 0, w, h, tap);
+        icon(b, icon, Math.round((w - 60 * k) / 2), top, Math.round(60 * k), p.bg);
+        text(b, name, 4, top + Math.round(67 * k), w - 8, Math.round(36 * k), Math.round(29 * k), bold, p.bg, Gravity.CENTER);
+        return text(b, "", 4, top + Math.round(106 * k), w - 8, Math.round(28 * k), Math.round(21 * k), medium, p.bg, Gravity.CENTER);
+    }
+
+    /** Every app, two or more rows high. It scrolls to the left; the ones used most come first. */
+    private void buildStrip() {
+        int w = grid.at[Logic.APPS][2], h = grid.at[Logic.APPS][3];
+        FrameLayout f = panel(Logic.APPS);
+        FrameLayout order = button(f, "Order of apps", 0, 0, w - 144, 56, () -> {
+            Store.prefs(this).edit().putInt("apps by", (Store.prefs(this).getInt("apps by", Logic.MOST) + 1) % Logic.ORDER.length).apply();
+            showStrip();
+        });
+        orderText = text(order, "", 24, 4, w - 172, 52, 24, bold, p.accent, Gravity.START);
+        icon(button(f, p.light ? "Dark" : "Light", w - 144, 0, 72, 56, this::otherColours), p.light ? R.drawable.ic_moon : R.drawable.ic_sun, 19, 13, 34, p.accent);
+        icon(button(f, "Settings", w - 72, 0, 72, 56, () -> { if ("Settings".equals(sheetName)) closeSheet(); else openSettings(); }), R.drawable.ic_settings, 15, 13, 34, p.accent);
+        stripView = put(f, new HorizontalScrollView(this), 0, 56, w, h - 56);
+        stripView.setHorizontalScrollBarEnabled(false);
+        stripView.setHorizontalFadingEdgeEnabled(true);
+        stripView.setFadingEdgeLength(px(40));
+        stripShown = null;
+        showStrip();
+        if (visible) loadStrip();
+    }
+
+    private void otherColours() {
+        Store.prefs(this).edit().putBoolean("light", !p.light).apply();
+        rebuild();
+    }
+
+    /** Reading every app and its picture is slow, so only when something was added, removed or hidden. */
+    private void loadStrip() {
+        showStrip();
+        String had = stripOf;
+        background.execute(() -> {
+            String now = Apps.signature(getApplicationContext());
+            if (now.equals(had)) return;
+            List<Apps.App> list = Apps.list(getApplicationContext(), false);
+            main.post(() -> { strip = list; stripOf = now; showStrip(); });
+        });
+    }
+
+    private void showStrip() {
+        if (root == null || !simple || stripView == null) return;
+        int order = Store.prefs(this).getInt("apps by", Logic.MOST);
+        set(orderText, Logic.ORDER[order]);
+        ((View) orderText.getParent()).setContentDescription("Apps, " + Logic.ORDER[order] + ". Tap to change the order");
+        if (strip == null) return;
+        Apps.sort(this, strip, order);
+        StringBuilder shown = new StringBuilder();
+        for (Apps.App a : strip) shown.append(a.id).append(' ');
+        if (shown.toString().equals(stripShown)) return;
+        stripShown = shown.toString();
+        int w = grid.at[Logic.APPS][2], h = grid.at[Logic.APPS][3] - 56, rows = Math.max(2, h / 112), ch = h / rows;
+        // Part of the next column shows, so that it is plain that there is more.
+        int cw = (int) (w / ((int) (w / 108f - .2f) + .2f));
+        FrameLayout all = new FrameLayout(this);
+        for (int n = 0; n < strip.size(); n++) {
+            Apps.App a = strip.get(n);
+            int y = (ch - 74) / 2;
+            FrameLayout b = button(all, a.name, n / rows * cw, n % rows * ch, cw, ch, () -> open(a));
+            picture(icon(b, R.drawable.ic_apps, (cw - 46) / 2, y, 46, p.accent), a);
+            text(b, a.name, 1, y + 50, cw - 2, 24, 18, bold, p.ink, Gravity.CENTER);
+        }
+        stripView.removeAllViews();
+        stripView.addView(all);
+        stripView.scrollTo(0, 0);
+    }
+
+    private static void picture(ImageView i, Apps.App a) {
+        if (a.own != null) { i.setImageTintList(null); i.setImageDrawable(a.own); } else i.setImageResource(a.icon);
+    }
+
+    private void open(Apps.App a) {
+        if (go(a.intent())) Apps.used(this, a); else say("Couldn't open " + a.name);
     }
 
     private void build() {
@@ -413,6 +542,10 @@ public class HomeActivity extends Activity {
         frame.setBackgroundColor(p.light ? Color.BLACK : p.bg);
 
         int w, h;
+        carText = null;
+        stripView = null;
+        appsIcon = null;
+        appsText = null;
         if (simple) buildSimple(); else buildCar();
 
         // Maps, with two places.
@@ -421,7 +554,7 @@ public class HomeActivity extends Activity {
         FrameLayout go = panel(Logic.MAP);
         String maps = Apps.maps(this);
         mapsName = maps == null ? "your maps app" : Apps.name(this, maps);
-        FrameLayout map = button(go, "Open " + mapsName, 0, 0, w, h, () -> { if (phoneApp && phone.on()) openPhone(); else openMaps(); });
+        FrameLayout map = button(go, "Open " + mapsName, 0, 0, w, h, this::tapMap);
         map.setOnLongClickListener(v -> { openMaps(); return true; });
         mapHelp = null;
         if (simple) {
@@ -497,16 +630,7 @@ public class HomeActivity extends Activity {
         muteIcon = share ? icon(m, R.drawable.ic_sound, (w - 46) / 2, (h - 78) / 2, 46, p.ink) : icon(m, R.drawable.ic_sound, w / 2 - 86, h / 2 - 30, 60, p.ink);
         muteText = share ? text(m, "", 2, (h - 78) / 2 + 51, w - 4, 26, 21, bold, p.ink, Gravity.CENTER) : text(m, "", w / 2 - 6, h / 2 - 25, w / 2, 50, 38, bold, p.ink, Gravity.START);
 
-        FrameLayout apps = panel(Logic.APPS);
-        appButton(apps, 0, Apps.VIDEOS, "Videos", R.drawable.ic_video);
-        appButton(apps, 1, Apps.MUSIC, "Music", R.drawable.ic_music);
-        appButton(apps, 2, Apps.THIRD, fuelLog && !simple ? "Fuel log" : "Radio", fuelLog && !simple ? R.drawable.ic_pump : R.drawable.ic_radio);
-        appButton(apps, 3, Apps.BLUETOOTH, "Bluetooth", R.drawable.ic_bluetooth);
-        shortcut(apps, 4, p.light ? "Dark" : "Light", p.light ? R.drawable.ic_moon : R.drawable.ic_sun, () -> {
-            Store.prefs(this).edit().putBoolean("light", !p.light).apply();
-            rebuild();
-        });
-        shortcut(apps, 5, "All apps", R.drawable.ic_apps, () -> { if (sheet != null) closeSheet(); else openApps(); });
+        if (simple) buildStrip(); else buildButtons();
 
         frame.removeAllViews();
         frame.addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -516,6 +640,16 @@ public class HomeActivity extends Activity {
         showMedia();
         showMute();
         showPhone();
+    }
+
+    private void buildButtons() {
+        FrameLayout apps = panel(Logic.APPS);
+        appButton(apps, 0, Apps.VIDEOS, "Videos", R.drawable.ic_video);
+        appButton(apps, 1, Apps.MUSIC, "Music", R.drawable.ic_music);
+        appButton(apps, 2, Apps.THIRD, fuelLog ? "Fuel log" : "Radio", fuelLog ? R.drawable.ic_pump : R.drawable.ic_radio);
+        appButton(apps, 3, Apps.BLUETOOTH, "Bluetooth", R.drawable.ic_bluetooth);
+        shortcut(apps, 4, p.light ? "Dark" : "Light", p.light ? R.drawable.ic_moon : R.drawable.ic_sun, this::otherColours);
+        shortcut(apps, 5, "All apps", R.drawable.ic_apps, () -> { if (sheet != null) closeSheet(); else openApps(); });
     }
 
     private ImageView shortcut(ViewGroup in, int n, String name, int icon, Runnable tap) {
@@ -767,14 +901,20 @@ public class HomeActivity extends Activity {
         if (root == null) return;
         media.phone = phoneApp && phone.on();
         Logic.Turn t = route();
-        String opens = "Open " + (media.phone ? "Android Auto" : mapsName);
+        String opens = "Open " + (media.phone ? "Android Auto" : carPlay() ? "Apple CarPlay" : mapsName);
         if (simple) {
-            boolean idle = t == null && media.phone;
+            int now = t != null ? TURN : mapState();
+            if (now == HERE) findPlace();
+            String[] s = t != null ? new String[] {t.what(), t.road.isEmpty() ? t.arrival() : t.road, t.road.isEmpty() ? "" : t.arrival()}
+                : now == NO_PHONE ? new String[] {phone.link.mode == Logic.Link.CONNECTING ? "Connecting" : "Connect to phone", "Tap to connect", "Hold for " + mapsName}
+                : now == NOT_ALLOWED ? new String[] {"Allow location", "To show where you are", ""}
+                : now == LOCATION_OFF ? new String[] {"Turn on location", "To show where you are", ""}
+                : now == HERE ? where == null ? new String[] {"Finding location", "No route yet", ""} : new String[] {where[0], where[1], "No route yet"}
+                : new String[] {opens, "", ""};
             set(mapText[0], t == null ? "Map" : t.distance());
-            set(mapText[1], idle ? "No route yet" : t == null ? opens : t.what());
-            set(mapText[2], idle ? "Start one in Android Auto" : t == null ? "" : t.road.isEmpty() ? t.arrival() : t.road);
-            set(mapText[3], t == null || t.road.isEmpty() ? "" : t.arrival());
-            ((View) mapHelp.getParent()).setVisibility(idle && !Phone.shares(this) ? View.VISIBLE : View.GONE);
+            for (int i = 0; i < 3; i++) set(mapText[i + 1], s[i]);
+            if (t == null) opens = s[0] + (s[1].isEmpty() ? "" : ". " + s[1]);
+            ((View) mapHelp.getParent()).setVisibility(t == null && media.phone && !Phone.shares(this) ? View.VISIBLE : View.GONE);
         } else {
             int mid = (grid.at[Logic.MAP][3] - 96) / 2;
             line(mapText[0], t == null ? "Map" : t.distance(), mid - (t == null ? 61 : 70), t == null ? 88 : 54, t == null ? 68 : 46, p.ink);
@@ -787,18 +927,46 @@ public class HomeActivity extends Activity {
             mapIcon.setImageResource(icon);
             mapIcon.setTag(icon);
         }
-        ((View) mapIcon.getParent()).setContentDescription((t == null ? opens : t.distance() + ", " + t.what() + " " + t.road + ". " + opens) + (media.phone ? ". Hold for " + mapsName : ""));
+        ((View) mapIcon.getParent()).setContentDescription((t == null ? opens : t.distance() + ", " + t.what() + " " + t.road + ". " + opens) + (linked() ? ". Hold for " + mapsName : ""));
         if (phoneText == null) return;
         int mode = phone.link.mode;
         if (simple) {
-            String s = !phoneApp ? "Tap to get Open Headunit" : mode == Logic.Link.ON ? "Connected, tap to open" : mode == Logic.Link.CONNECTING ? "Connecting" : mode == Logic.Link.FAILED ? "Didn't connect, tap to try again" : "Tap to connect the phone";
+            String s = !phoneApp ? "Get the app" : mode == Logic.Link.ON ? "Connected" : mode == Logic.Link.CONNECTING ? "Connecting" : mode == Logic.Link.FAILED ? "Tap to try again" : "Tap to connect";
             set(phoneText, s);
             ((View) phoneText.getParent()).setContentDescription("Android Auto. " + s + (mode == Logic.Link.ON ? ". Hold to disconnect" : ""));
+            s = !carApp ? "Get the app" : carPlay() ? "Connected" : "Tap to connect";
+            set(carText, s);
+            ((View) carText.getParent()).setContentDescription("Apple CarPlay. " + s);
             return;
         }
         set(phoneText, phone.link.label());
         tint(phoneIcon, mode == Logic.Link.ON ? p.lit : mode == Logic.Link.FAILED ? p.warn : p.accent);
         ((View) phoneText.getParent()).setContentDescription(mode == Logic.Link.ON ? "Open Android Auto. Hold to disconnect" : phone.link.label());
+    }
+
+    /** CarPlay runs in the app DiPlay, which has a player open for as long as an iPhone is connected. */
+    private boolean carPlay() { return carApp && media.has(Apps.CARPLAY); }
+
+    private boolean linked() { return phoneApp && phone.on() || carPlay(); }
+
+    private static final int TURN = 0, NO_PHONE = 1, NOT_ALLOWED = 2, LOCATION_OFF = 3, HERE = 4, MAPS = 5;
+
+    /** What the simple layout's map says without a route. */
+    private int mapState() { return !phoneApp && !carApp ? MAPS : !linked() ? NO_PHONE : !located() ? NOT_ALLOWED : !locationOn() ? LOCATION_OFF : HERE; }
+
+    private void tapMap() {
+        int now = !simple || route() != null ? TURN : mapState();
+        if (now == NOT_ALLOWED) allowLocation();
+        else if (now == LOCATION_OFF) { if (!go(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))) say("Turn on location in this display's settings"); }
+        else if (phoneApp && phone.on()) openPhone();
+        else if (carPlay()) openCarPlay();
+        else if (now == NO_PHONE) { if (carApp && (!phoneApp || Store.prefs(this).getBoolean("iphone", false))) openCarPlay(); else openPhone(); }
+        else openMaps();
+    }
+
+    private void allowLocation() {
+        asked = SystemClock.elapsedRealtime();
+        if (!located()) requestPermissions(new String[] {Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, LOCATION);
     }
 
     /** The map button's lines grow and shrink: large for its name, smaller to fit a turn. */
@@ -819,7 +987,15 @@ public class HomeActivity extends Activity {
         return true;
     }
 
+    /** Remembers which kind of phone was used last, for the Map button. */
+    private void openCarPlay() {
+        Store.prefs(this).edit().putBoolean("iphone", true).apply();
+        Intent i = carApp ? getPackageManager().getLaunchIntentForPackage(Apps.CARPLAY) : new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/shihabal3amri/DiPlay/releases"));
+        if (i == null || !go(i)) say(carApp ? "Couldn't open DiPlay" : "Install DiPlay from github.com/shihabal3amri/DiPlay");
+    }
+
     private void openPhone() {
+        Store.prefs(this).edit().putBoolean("iphone", false).apply();
         if (!phoneApp) {
             if (!go(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/andreknieriem/open-headunit/releases")))) say("Install Open Headunit from github.com/andreknieriem/open-headunit");
             return;
@@ -1015,8 +1191,7 @@ public class HomeActivity extends Activity {
             sheet.setTranslationY(px(40));
             sheet.animate().alpha(1).translationY(0).setDuration(300).setInterpolator(new PathInterpolator(.3f, .7f, .25f, 1)).withLayer();
         }
-        appsText.setText("Close");
-        appsIcon.setImageResource(R.drawable.ic_close);
+        appsButton("Close", R.drawable.ic_close);
         return sheet;
     }
 
@@ -1027,8 +1202,14 @@ public class HomeActivity extends Activity {
         sheet = null;
         sheetName = null;
         s.animate().alpha(0).translationY(px(40)).setDuration(200).withLayer().withEndAction(() -> { if (s.getParent() != null) ((ViewGroup) s.getParent()).removeView(s); });
-        appsText.setText("All apps");
-        appsIcon.setImageResource(R.drawable.ic_apps);
+        appsButton("All apps", R.drawable.ic_apps);
+    }
+
+    /** The simple layout has no such button. */
+    private void appsButton(String name, int icon) {
+        if (appsText == null) return;
+        appsText.setText(name);
+        appsIcon.setImageResource(icon);
     }
 
     private void openWeather() {
@@ -1064,10 +1245,7 @@ public class HomeActivity extends Activity {
         settingY = 0;
         android.content.pm.ResolveInfo home = getPackageManager().resolveActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY);
         boolean isHome = home != null && home.activityInfo.packageName.equals(getPackageName());
-        setting(list, "Location", "For speed, distance and local weather", located() ? "On" : "Allow", () -> {
-            asked = SystemClock.elapsedRealtime();
-            if (!located()) requestPermissions(new String[] {Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, LOCATION);
-        });
+        setting(list, "Location", "For speed, distance and local weather", located() ? "On" : "Allow", this::allowLocation);
         setting(list, "Song names", "Needs notification access. No notification is read", media.allowed ? "On" : "Allow", this::allowSongs);
         setting(list, "Home screen", "Open Car Home when the display starts", isHome ? "On" : "Choose", () -> { if (!go(new Intent(Settings.ACTION_HOME_SETTINGS)) && !go(new Intent(Settings.ACTION_SETTINGS))) say("Press the home button and choose Car Home"); });
         int shape = Store.prefs(this).getInt("car shape", 0);
@@ -1092,12 +1270,13 @@ public class HomeActivity extends Activity {
             fitTag();
             openSettings();
         }));
-        setting(list, "Layout", simple ? "Next turn, music and Android Auto" : "Car, fuel, parking and nearby places", simple ? "Simple" : "Full", () -> {
+        setting(list, "Layout", simple ? "Map, music, all apps and your phone" : "Car, fuel, parking and nearby places", simple ? "Simple" : "Full", () -> {
             Store.prefs(this).edit().putBoolean("simple", !simple).apply();
             build();
             fitTag();
             openSettings();
         });
+        if (simple) setting(list, "All apps", "Hide the ones you don't use", "Open", this::openApps);
         if (phoneApp) setting(list, "Android Auto", "Song names and directions from the phone", "How to", this::openPhoneHelp);
         setting(list, "Welcome voice", "Plays once when the car starts", new String[] {"Off", "Spoken", "Your recording"}[Welcome.choice(this)], this::openVoice);
         setting(list, "About and privacy", "Version " + version(), "Open", this::openAbout);
@@ -1185,9 +1364,9 @@ public class HomeActivity extends Activity {
 
     private void openAbout() {
         words("About and privacy",
-            "Car Home has no account, no ads and no tracking.",
-            "Your trips, places and settings stay on this display.",
+            "No account, no ads, no tracking. Trips, places and settings stay here.",
             "For the weather, your position rounded to about 1 km is sent to Open-Meteo.com.",
+            "For road names, your position goes to this display's place service, often Google's.",
             "Work, Home and nearby places open in your maps app, which then knows where you go.",
             "Notification access is used only to see which song is playing.",
             "Weather and air quality data by Open-Meteo.com, licence CC BY 4.0.",
@@ -1281,13 +1460,14 @@ public class HomeActivity extends Activity {
 
     /** Asked for each time, so new installs appear by themselves. Hold an app to hide it or bring it back. */
     private void loadApps(FrameLayout s) {
-        load(s, showHidden, a -> { closeSheet(); if (!go(a.intent())) say("Couldn't open " + a.name); }, a -> {
+        load(s, showHidden, a -> { closeSheet(); open(a); }, a -> {
             Set<String> hidden = Apps.hidden(this);
             boolean hide = hidden.add(a.id);
             if (!hide) hidden.remove(a.id);
             Store.prefs(this).edit().putStringSet("hidden", hidden).apply();
             say(a.name + (hide ? " hidden. Find it under Show hidden" : " is back"));
             loadApps(s);
+            if (simple) loadStrip();
         });
     }
 
@@ -1322,8 +1502,7 @@ public class HomeActivity extends Activity {
                 cell.setLayoutParams(new GridView.LayoutParams(px(cw), px(152)));
                 FrameLayout b = button(cell, a.name, 0, 0, cw, 152, () -> tap.accept(a));
                 if (hold != null) b.setOnLongClickListener(x -> { hold.accept(a); return true; });
-                ImageView i = icon(b, R.drawable.ic_apps, (cw - 64) / 2, 25, 64, p.accent);
-                if (a.own != null) { i.setImageTintList(null); i.setImageDrawable(a.own); } else i.setImageResource(a.icon);
+                picture(icon(b, R.drawable.ic_apps, (cw - 64) / 2, 25, 64, p.accent), a);
                 text(b, a.name, 6, 103, cw - 12, 28, 23, bold, a.hidden ? p.soft : p.ink, Gravity.CENTER);
                 if (a.hidden) b.setAlpha(.5f);
                 return cell;

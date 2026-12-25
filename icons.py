@@ -26,6 +26,8 @@ W='#FFFFFFFF'
 def stroke(d): return f'<path android:strokeColor="{W}" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="{d}"/>'
 def fill(d): return f'<path android:fillColor="{W}" android:pathData="{d}"/>'
 out={k:stroke(v) for k,v in line.items()}|{k:fill(v) for k,v in solid.items()}
+# A ring open to the right around a play sign, for CarPlay.
+out['carplay']=stroke('M19.5 6A9.5 9.5 0 1 0 19.5 18')+fill('M9.5 7.2v9.6l8.3-4.8z')
 out['sound']=fill(speaker)+stroke('M16 8.5a5 5 0 0 1 0 7M19 6a9 9 0 0 1 0 12'); out['muted']=fill(speaker)+stroke('M16 9l6 6M22 9l-6 6')
 for k,v in out.items():
     open(f'res/drawable/ic_{k}.xml','w').write(f'<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="24" android:viewportHeight="24">{v}</vector>\n')

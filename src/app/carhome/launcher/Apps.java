@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
 
 /** Finds the apps on this display. Car displays differ, so nothing here depends on one maker's apps. */
 final class Apps {
-    static final String FUEL = "fuellog.mileage", GOOGLE_MAPS = "com.google.android.apps.maps";
+    static final String FUEL = "fuellog.mileage", GOOGLE_MAPS = "com.google.android.apps.maps", CARPLAY = "com.shihab.diplay";
     static final int VIDEOS = 0, MUSIC = 1, THIRD = 2, BLUETOOTH = 3;
     private static final String[] MAPS = {GOOGLE_MAPS, "com.google.android.apps.mapslite", "com.waze", "com.mmi.maps", "app.organicmaps", "net.osmand", "net.osmand.plus"};
     private static final String[][] FIRST = {
@@ -44,6 +44,8 @@ final class Apps {
         int icon;
         Drawable own;
         boolean hidden;
+        int uses;
+        long last;
         Intent intent() { return new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(ComponentName.unflattenFromString(id)); }
     }
 
@@ -76,6 +78,28 @@ final class Apps {
         }
         out.sort((a, b) -> a.name.compareToIgnoreCase(b.name));
         return out;
+    }
+
+    /** Changes when an app is added, removed, hidden or brought back. Much quicker than the list itself. */
+    static String signature(Context c) {
+        List<String> ids = new ArrayList<>();
+        for (ResolveInfo r : all(c)) ids.add(id(r));
+        ids.removeAll(hidden(c));
+        java.util.Collections.sort(ids);
+        return String.join(" ", ids);
+    }
+
+    /** Remembers that it was opened from here. Counted in turns, because the clock may be wrong after a start. */
+    static void used(Context c, App a) {
+        android.content.SharedPreferences p = Store.prefs(c);
+        long turn = p.getLong("opened", 0) + 1;
+        p.edit().putLong("opened", turn).putInt("uses " + a.id, p.getInt("uses " + a.id, 0) + 1).putLong("last " + a.id, turn).apply();
+    }
+
+    static void sort(Context c, List<App> list, int order) {
+        android.content.SharedPreferences p = Store.prefs(c);
+        for (App a : list) { a.uses = p.getInt("uses " + a.id, 0); a.last = p.getLong("last " + a.id, 0); }
+        list.sort((a, b) -> Logic.first(order, a.uses, a.last, a.name, b.uses, b.last, b.name));
     }
 
     static String name(Context c, String pkg) {

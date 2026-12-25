@@ -194,8 +194,21 @@ public class LogicTest {
         }
     }
 
+    @Test public void appsUsedMostComeFirst() {
+        assertTrue(Logic.first(Logic.MOST, 5, 1, "Z", 2, 9, "A") < 0); assertTrue(Logic.first(Logic.MOST, 2, 1, "A", 2, 9, "Z") > 0); assertTrue(Logic.first(Logic.MOST, 0, 0, "a", 0, 0, "B") < 0);
+        assertTrue(Logic.first(Logic.RECENT, 5, 1, "A", 1, 9, "Z") > 0); assertTrue(Logic.first(Logic.RECENT, 0, 0, "Z", 1, 1, "A") > 0);
+        assertTrue(Logic.first(Logic.NAMES, 5, 9, "Z", 0, 0, "a") > 0); assertEquals(3, Logic.ORDER.length);
+    }
+
+    @Test public void placeInTwoLines() {
+        assertArrayEquals(new String[] {"Main Road", "Madhapur, Hyderabad"}, Logic.place("Main Road", "Madhapur", "Hyderabad", "Telangana"));
+        assertArrayEquals(new String[] {"Madhapur", "Hyderabad, Telangana"}, Logic.place(null, "Madhapur", " Hyderabad ", "Telangana"));
+        assertArrayEquals(new String[] {"Delhi", ""}, Logic.place(null, null, "Delhi", "Delhi"));
+        assertNull(Logic.place(null, "", " ", null));
+    }
+
     @Test public void simpleLayoutFitsEveryScreen() {
-        int[][] least = {{440, 374}, {396, 500}, {396, 112}, null, {356, 250}, {356, 112}, {356, 242}, null, {440, 240}};
+        int[][] least = {{440, 330}, {396, 628}, {440, 112}, null, {356, 250}, {356, 112}, {356, 242}, null, {440, 157}};
         for (int w = 320; w <= 3840; w += 47) for (int h = 240; h <= 2400; h += 41) {
             Logic.Grid g = new Logic.Grid(w, h).as(true);
             assertNull(g.at[Logic.ROWS]);
