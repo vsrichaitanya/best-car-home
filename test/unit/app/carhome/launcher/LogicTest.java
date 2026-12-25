@@ -102,6 +102,29 @@ public class LogicTest {
         for (int r = 0; r < 5; r++) { assertEquals(0, Logic.lit(0, r)); assertEquals(84, Logic.lit(1, r)); assertEquals(84, Logic.lit(1.4, r)); assertTrue(Logic.lit(0.01, r) >= 1); }
         assertTrue(Logic.lit(0.5, 0) > Logic.lit(0.5, 4));
     }
+    @Test public void welcomeFilm() {
+        for (boolean own : new boolean[] {false, true}) {
+            Logic.Reel r = new Logic.Reel(own);
+            assertEquals(own ? 8550 : 5550, r.end);
+            int last = 1;
+            for (long t = 0; t <= r.end; t++) {
+                int n = r.picture(t);
+                assertTrue("one after the other at " + t, n == last || n == last + 1);
+                last = n;
+                for (float f : new float[] {r.opening(t), r.dawn(t), r.lamps(t), r.words(t), r.fill(t)}) assertTrue(f >= 0 && f <= 1);
+                assertTrue("never two scenes at once", r.opening(t) == 0 || r.dawn(t) == 0);
+                assertTrue("lamps after the side is up", r.lamps(t) == 0 || r.dawn(t) == 1);
+            }
+            assertEquals(0, r.opening(r.side), 0); assertEquals(1, r.lamps(r.turn), 0); assertEquals(1, r.words(r.turn), 0); assertEquals(0, r.words(r.turn + 400), 0);
+            assertTrue("all are shown", r.picture(r.gone - 1) == Logic.Reel.PICTURES - 1 && r.picture(r.gone + 1) >= Logic.Reel.PICTURES);
+            assertEquals(1, r.fill(r.gone), 0);
+        }
+        assertEquals(1, new Logic.Reel(true).opening(1500), 0);
+        // All of it on a wide and on an upright screen, then no edge left black.
+        assertEquals(720 / 496f, Logic.Reel.scale(960, 496, 1920, 720, 0), .001f); assertEquals(2, Logic.Reel.scale(960, 496, 1920, 720, 1), .001f);
+        assertEquals(.8f, Logic.Reel.scale(960, 496, 768, 964, 0), .001f); assertEquals(964 / 496f, Logic.Reel.scale(960, 496, 768, 964, 1), .001f);
+    }
+
     @Test public void welcomeVoice() {
         long now = 1_800_000_000_000L;
         assertTrue(Logic.welcome(now, 0)); assertFalse(Logic.welcome(now, now - 9 * 60000)); assertTrue(Logic.welcome(now, now - 10 * 60000)); assertTrue(Logic.welcome(1_640_000_000_000L, now));

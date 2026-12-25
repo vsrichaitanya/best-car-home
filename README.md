@@ -4,7 +4,7 @@
 >
 > **[⬇ Download CarHome-test.apk](https://github.com/vsrichaitanya/best-car-home/raw/download/CarHome-test.apk)** on the display and open it to install. Uninstall the official Car Home first, which erases its settings. Fuel Log figures don't show in this version. The Releases, website and setup guide linked below are for the official app.
 
-A free, fast home screen for aftermarket Android car displays. It is under 1 MB and made for slow displays with little memory. No ads, no accounts, no tracking.
+A free, fast home screen for aftermarket Android car displays. It is about 2 MB and made for slow displays with little memory. No ads, no accounts, no tracking.
 
 **Website: [carhome.bytanmay.com](https://carhome.bytanmay.com)**, with step-by-step setup, a check for your display, and tips for making a slow one faster.
 
@@ -19,7 +19,7 @@ A free, fast home screen for aftermarket Android car displays. It is under 1 MB 
 - Four buttons you can point at any app: hold one to change it
 - Your car's shape and colour, or your own picture
 - Six themes, each light by day and dark by night: Classic, Midnight, Mono, Sport, Sunset and Aurora
-- A short welcome animation with your car and a greeting when the display starts, and an optional spoken message
+- A welcome film when the display starts: your own photo if you like, then a car that turns to face you and drives out of the screen. With a greeting, and an optional spoken message
 
 Car Home works by itself. If you also want fuel figures on it, install **[Fuel Log](https://github.com/mrtanmaypandey/fuel-log)**, a separate app. Without it, Car Home shows a clock and the distance you have driven.
 
@@ -28,6 +28,10 @@ Car Home works by itself. If you also want fuel figures on it, install **[Fuel L
 | ![Without Fuel Log](docs/no-fuel-log.png) | ![Upright](docs/upright.png) |
 
 Pictures are drawn from the app's own code with sample data.
+
+![Welcome film](docs/welcome.png)
+
+**Your own photo first:** copy it to the display by USB stick, phone or browser. Then open **Settings**, **Welcome animation**, **Opening picture** and choose it. **Try it** plays the film. **Style** changes it to a short drawing of your own car, and a tap always skips it.
 
 ## Install
 
@@ -111,6 +115,7 @@ You need the Android SDK (platform 36) and JDK 21.
 
 - `./build.sh` makes a test version without Gradle, and `./gradlew assembleRelease` an unsigned release.
 - `./test.sh` checks the rules.
+- `film/MakeFilm.java` draws the car of the welcome film and packs it into `res/raw/film.bin`. How to run it is written at its top.
 - `./preview.sh` draws the screen at 15 display sizes without a device.
 
 To show figures from Fuel Log in your own build, sign both apps with the same key.

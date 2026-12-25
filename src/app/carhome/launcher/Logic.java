@@ -476,6 +476,39 @@ final class Logic {
     // ---- Startup greeting ----
     static String greeting(int hour) { return hour >= 4 && hour < 12 ? "Good morning" : hour >= 12 && hour < 17 ? "Good afternoon" : "Good evening"; }
 
+    // ---- The welcome film ----
+    /** What is on the screen at each moment, in milliseconds from its start. */
+    static final class Reel {
+        /** The side with its lamps off, the same with them on, and from there the drive, 30 a second. */
+        static final int PICTURES = 88;
+        /** The side comes up out of black, the car starts to turn, it has gone past, and the launcher may come. */
+        final long side, turn, gone, end;
+
+        Reel(boolean picture) {
+            side = picture ? 3000 : 0;
+            turn = side + 2300;
+            gone = turn + (PICTURES - 1) * 1000 / 30;
+            end = gone + 350;
+        }
+
+        private static float rise(long t, long from, long to) { float k = Math.max(0, Math.min(1, (t - from) / (float) (to - from))); return k * k * (3 - 2 * k); }
+
+        /** How bright the driver's own picture is. */
+        float opening(long t) { return rise(t, 0, 500) * (1 - rise(t, side - 450, side)); }
+        float dawn(long t) { return rise(t, side, side + 700); }
+        float lamps(long t) { return rise(t, side + 1000, side + 1250); }
+        float words(long t) { return rise(t, side + 600, side + 1200) * (1 - rise(t, turn, turn + 400)); }
+        int picture(long t) { return t < turn ? 1 : 1 + (int) ((t - turn) * 30 / 1000); }
+        /** The car leaves the frame just before it fills the screen. */
+        float fill(long t) { return rise(t, turn + 1650, turn + 2300); }
+
+        /** From all of the picture inside the screen to all of the screen inside the picture. */
+        static float scale(int pw, int ph, int w, int h, float fill) {
+            float a = w / (float) pw, b = h / (float) ph, in = Math.min(a, b);
+            return in + (Math.max(a, b) - in) * fill;
+        }
+    }
+
     // ---- Startup voice ----
     /** Plays unless the car was off for under ten minutes. An unset clock says nothing about the gap, so it plays. */
     static boolean welcome(long now, long lastAlive) { return lastAlive == 0 || now < lastAlive || now - lastAlive >= 10 * 60000L; }
