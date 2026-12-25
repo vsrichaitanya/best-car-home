@@ -61,7 +61,7 @@ Used when Open Headunit or DiPlay is installed. **Settings**, **Layout** switche
 - **Android Auto** and **Apple CarPlay**, side by side.
 - **Music**, with Mute as its last button. It turns red while muted.
 - **Map**, the full height of the screen. Without a phone it says "Connect to phone". With one, it shows the next turn, or else the road and area you are in. If location is off, it says so, and a tap opens the setting.
-- **All your apps** in one tile. Swipe left for more. Tap the words **Most used** to change to **Recent** or **A to Z**. To hide an app, open Settings, All apps, and hold it. Only apps opened from Car Home are counted.
+- **All your apps** in one tile. Swipe left for more. The ones you use most come first; Settings, **Order of apps** changes that to Recent or A to Z. To hide an app, open Settings, All apps, and hold it. Only apps opened from Car Home are counted.
 
 The place on the map comes from the display's own location, because neither app passes on the phone's. Its name needs internet and the display's place service; without them you see the coordinates.
 
@@ -92,7 +92,7 @@ Car Home can't run CarPlay itself either. **[DiPlay](https://github.com/shihabal
 
 - DiPlay is an early test version made for BYD cars. Other displays may work, but its developer doesn't support them. It is not certified by Apple.
 - Set it up in DiPlay itself, while parked. Use Android Auto or CarPlay, not both at once.
-- Car Home shows "Connected" and the song only if **Song names** is allowed in its Settings.
+- Car Home knows that an iPhone is connected, and which song plays, only if **Song names** is allowed in its Settings.
 - The next turn on the iPhone doesn't show on the Map button. Tap it to open CarPlay.
 
 ## Privacy

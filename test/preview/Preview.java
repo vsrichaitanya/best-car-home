@@ -123,7 +123,7 @@ public class Preview {
             base(); phone(Logic.Link.FAILED, null); Context.P.m.put("light", true); shot(n + "-simple-light", z[0], z[1], "Settings");
             base(); Context.P.m.put("simple", true); shot(n + "-simple-no-app", z[0], z[1]);
             base(); phone(Logic.Link.ON, null); fix(); Media.car = Media.named = Phone.shares = true; shot(n + "-simple-place", z[0], z[1]);
-            base(); phone(Logic.Link.CONNECTING, null); Apps.carplay = Media.carplay = true; android.location.LocationManager.on = false; shot(n + "-simple-carplay", z[0], z[1], "Apps, Most used", "Apps, Recent");
+            base(); phone(Logic.Link.CONNECTING, null); Apps.carplay = Media.carplay = true; android.location.LocationManager.on = false; shot(n + "-simple-carplay", z[0], z[1], "Settings", "Order of apps, Most used", "Order of apps, Recent", "Close");
             base(); phone(Logic.Link.ON, null); fix(); android.location.Geocoder.here = false; shot(n + "-simple-no-names", z[0], z[1], "Mute");
             base(); phone(Logic.Link.OFF, null); Context.P.m.put("simple", false); shot(n + "-phone", z[0], z[1]);
             base(); Context.P.m.put("simple", false); phone(Logic.Link.ON, Logic.Turn.of(1240, 13, 0, 2, "Mahatma Gandhi Road", 118300, "12:42 PM")); drive(52, 7.9); shot(n + "-phone-route", z[0], z[1], "Mute");

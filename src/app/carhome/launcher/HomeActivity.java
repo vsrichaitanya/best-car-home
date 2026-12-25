@@ -73,7 +73,7 @@ public class HomeActivity extends Activity {
     /** Four lines on the map button: only the first two without a route. */
     private final TextView[] mapText = new TextView[4];
     private ImageView mapIcon, phoneIcon, art;
-    private TextView phoneText, carText, mapHelp, orderText;
+    private TextView phoneText, carText, mapHelp;
     /** Every app in the simple layout's own tile, what it was read from, and the order it is shown in. */
     private List<Apps.App> strip;
     private String stripOf, stripShown;
@@ -462,11 +462,6 @@ public class HomeActivity extends Activity {
     private void buildStrip() {
         int w = grid.at[Logic.APPS][2], h = grid.at[Logic.APPS][3];
         FrameLayout f = panel(Logic.APPS);
-        FrameLayout order = button(f, "Order of apps", 0, 0, w - 144, 56, () -> {
-            Store.prefs(this).edit().putInt("apps by", (Store.prefs(this).getInt("apps by", Logic.MOST) + 1) % Logic.ORDER.length).apply();
-            showStrip();
-        });
-        orderText = text(order, "", 24, 4, w - 172, 52, 24, bold, p.accent, Gravity.START);
         icon(button(f, p.light ? "Dark" : "Light", w - 144, 0, 72, 56, this::otherColours), p.light ? R.drawable.ic_moon : R.drawable.ic_sun, 19, 13, 34, p.accent);
         icon(button(f, "Settings", w - 72, 0, 72, 56, () -> { if ("Settings".equals(sheetName)) closeSheet(); else openSettings(); }), R.drawable.ic_settings, 15, 13, 34, p.accent);
         stripView = put(f, new HorizontalScrollView(this), 0, 56, w, h - 56);
@@ -495,13 +490,12 @@ public class HomeActivity extends Activity {
         });
     }
 
+    private int appOrder() { return Store.prefs(this).getInt("apps by", Logic.MOST); }
+
     private void showStrip() {
         if (root == null || !simple || stripView == null) return;
-        int order = Store.prefs(this).getInt("apps by", Logic.MOST);
-        set(orderText, Logic.ORDER[order]);
-        ((View) orderText.getParent()).setContentDescription("Apps, " + Logic.ORDER[order] + ". Tap to change the order");
         if (strip == null) return;
-        Apps.sort(this, strip, order);
+        Apps.sort(this, strip, appOrder());
         StringBuilder shown = new StringBuilder();
         for (Apps.App a : strip) shown.append(a.id).append(' ');
         if (shown.toString().equals(stripShown)) return;
@@ -945,17 +939,21 @@ public class HomeActivity extends Activity {
         if (phoneText == null) return;
         int mode = phone.link.mode;
         if (simple) {
-            String s = !phoneApp ? "Get the app" : mode == Logic.Link.ON ? "Connected" : mode == Logic.Link.CONNECTING ? "Connecting" : mode == Logic.Link.FAILED ? "Tap to try again" : "Tap to connect";
-            set(phoneText, s);
-            ((View) phoneText.getParent()).setContentDescription("Android Auto. " + s + (mode == Logic.Link.ON ? ". Hold to disconnect" : ""));
-            s = !carApp ? "Get the app" : carPlay() ? "Connected" : "Tap to connect";
-            set(carText, s);
-            ((View) carText.getParent()).setContentDescription("Apple CarPlay. " + s);
+            status(phoneText, "Android Auto", !phoneApp ? "Get the app" : mode == Logic.Link.ON ? "" : mode == Logic.Link.CONNECTING ? "Connecting" : "Connect to phone", ". Hold to disconnect");
+            status(carText, "Apple CarPlay", !carApp ? "Get the app" : carPlay() ? "" : "Connect to phone", "");
             return;
         }
         set(phoneText, phone.link.label());
         tint(phoneIcon, mode == Logic.Link.ON ? p.lit : mode == Logic.Link.FAILED ? p.warn : p.accent);
         ((View) phoneText.getParent()).setContentDescription(mode == Logic.Link.ON ? "Open Android Auto. Hold to disconnect" : phone.link.label());
+    }
+
+    /** Connected needs no words: then the name stands alone, in the middle. */
+    private void status(TextView t, String name, String s, String more) {
+        set(t, s);
+        ViewGroup b = (ViewGroup) t.getParent();
+        b.setContentDescription(name + ". " + (s.isEmpty() ? "Connected" + more : s));
+        for (int i = 0; i < 2; i++) b.getChildAt(i).setTranslationY(s.isEmpty() ? t.getLayoutParams().height / 2f : 0);
     }
 
     /** CarPlay runs in the app DiPlay, which has a player open for as long as an iPhone is connected. */
@@ -1290,7 +1288,14 @@ public class HomeActivity extends Activity {
             fitTag();
             openSettings();
         });
-        if (simple) setting(list, "All apps", "Hide the ones you don't use", "Open", this::openApps);
+        if (simple) {
+            setting(list, "Order of apps", "Which ones come first on the home screen", Logic.ORDER[appOrder()], () -> {
+                Store.prefs(this).edit().putInt("apps by", (appOrder() + 1) % Logic.ORDER.length).apply();
+                showStrip();
+                openSettings();
+            });
+            setting(list, "All apps", "Hide the ones you don't use", "Open", this::openApps);
+        }
         if (phoneApp) setting(list, "Android Auto", "Song names and directions from the phone", "How to", this::openPhoneHelp);
         setting(list, "Welcome voice", "Plays once when the car starts", new String[] {"Off", "Spoken", "Your recording"}[Welcome.choice(this)], this::openVoice);
         setting(list, "About and privacy", "Version " + version(), "Open", this::openAbout);
