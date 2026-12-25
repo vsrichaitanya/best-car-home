@@ -199,6 +199,7 @@ public class HomeActivity extends Activity {
             if (wantLight() != p.light) rebuild();
             showCar();
             showPhone();
+            if (phoneApp) showMedia(); // Nothing announces that the phone's sound began or ended.
             long t = SystemClock.elapsedRealtime();
             if (t > nextWeather && !fetching) fetchWeather();
         }
@@ -372,7 +373,8 @@ public class HomeActivity extends Activity {
         FrameLayout go = panel(Logic.MAP);
         String maps = Apps.maps(this);
         mapsName = maps == null ? "your maps app" : Apps.name(this, maps);
-        FrameLayout map = button(go, "Open " + mapsName, 0, 0, w, h, () -> { if (route() != null) openPhone(); else openMaps(); });
+        FrameLayout map = button(go, "Open " + mapsName, 0, 0, w, h, () -> { if (phoneApp && phone.on()) openPhone(); else openMaps(); });
+        map.setOnLongClickListener(v -> { openMaps(); return true; });
         mapText[0] = text(map, "Map", 28, h / 2 - 61, w - 170, 88, 68, figures, p.ink, Gravity.START);
         mapText[1] = text(map, "Open " + mapsName, 28, h / 2 + 23, w - 150, 28, 23, medium, p.soft, Gravity.START);
         for (int i = 2; i < 4; i++) mapText[i] = text(map, "", 28, h / 2 + 14 + (i - 2) * 25, w - 150, 25, 20, medium, p.soft, Gravity.START);
@@ -644,7 +646,7 @@ public class HomeActivity extends Activity {
     private void showMedia() {
         if (root == null) return;
         MediaController m = media.allowed ? media.current() : null;
-        boolean on = m != null ? Media.playing(m) : !media.allowed && getSystemService(AudioManager.class).isMusicActive();
+        boolean on = m != null ? media.on(m) : !media.allowed && getSystemService(AudioManager.class).isMusicActive();
         if (!media.allowed) {
             set(song, "Show song names");
             set(songState, "Tap to allow");
@@ -656,7 +658,11 @@ public class HomeActivity extends Activity {
             set(song, title == null ? app : title);
             set(songState, (muted ? "Muted in " : on ? "Playing in " : "Paused in ") + app);
         }
-        play.setImageResource(on && !muted ? R.drawable.ic_pause : R.drawable.ic_play);
+        int icon = on && !muted ? R.drawable.ic_pause : R.drawable.ic_play;
+        if (!Integer.valueOf(icon).equals(play.getTag())) {
+            play.setImageResource(icon);
+            play.setTag(icon);
+        }
         tint(prev, !media.allowed || Media.can(m, PlaybackState.ACTION_SKIP_TO_PREVIOUS) ? p.accent : p.line);
         tint(next, !media.allowed || Media.can(m, PlaybackState.ACTION_SKIP_TO_NEXT) ? p.accent : p.line);
     }
@@ -677,10 +683,12 @@ public class HomeActivity extends Activity {
 
     private void showPhone() {
         if (root == null) return;
+        media.phone = phoneApp && phone.on();
         Logic.Turn t = route();
+        String opens = "Open " + (media.phone ? "Android Auto" : mapsName);
         int mid = (grid.at[Logic.MAP][3] - 96) / 2;
         line(mapText[0], t == null ? "Map" : t.distance(), mid - (t == null ? 61 : 70), t == null ? 88 : 54, t == null ? 68 : 46, p.ink);
-        line(mapText[1], t == null ? "Open " + mapsName : t.what(), mid + (t == null ? 23 : -17), t == null ? 28 : 30, t == null ? 23 : 25, t == null ? p.soft : p.ink);
+        line(mapText[1], t == null ? opens : t.what(), mid + (t == null ? 23 : -17), t == null ? 28 : 30, t == null ? 23 : 25, t == null ? p.soft : p.ink);
         set(mapText[2], t == null ? "" : t.road.isEmpty() ? t.arrival() : t.road);
         set(mapText[3], t == null || t.road.isEmpty() ? "" : t.arrival());
         int icon = t == null ? R.drawable.ic_maps : t.arriving() ? R.drawable.ic_pin : t.side == Logic.Turn.LEFT ? R.drawable.ic_left : t.side == Logic.Turn.RIGHT ? R.drawable.ic_right : R.drawable.ic_ahead;
@@ -688,7 +696,7 @@ public class HomeActivity extends Activity {
             mapIcon.setImageResource(icon);
             mapIcon.setTag(icon);
         }
-        ((View) mapIcon.getParent()).setContentDescription(t == null ? "Open " + mapsName : t.distance() + ", " + t.what() + " " + t.road + ". Open Android Auto");
+        ((View) mapIcon.getParent()).setContentDescription((t == null ? opens : t.distance() + ", " + t.what() + " " + t.road + ". " + opens) + (media.phone ? ". Hold for " + mapsName : ""));
         if (phoneText == null) return;
         int mode = phone.link.mode;
         set(phoneText, phone.link.label());
@@ -716,7 +724,7 @@ public class HomeActivity extends Activity {
     private void openPhoneHelp() {
         words("Android Auto",
             "Android Auto runs in the app Open Headunit. Connect the phone there once, parked, to set it up.",
-            "Tap the phone button to connect, or to go back to Android Auto. Hold it to disconnect.",
+            "Tap the phone button to connect, or to go back to Android Auto. Hold it to disconnect. While connected, Map opens Android Auto too. Hold Map for the display's own maps.",
             "For song names, open its Settings, Advanced, Audio, and turn on \u201cAA now playing on media session\u201d.",
             "For the next turn on the Map button, open its Settings, Advanced, Navigation, \u201cShare navigation with apps\u201d, and choose Car Home. The Play Store version doesn't have this.",
             "Keep \u201cUse as Car Launcher\u201d off there, or the Home button may open it instead.");
@@ -744,6 +752,7 @@ public class HomeActivity extends Activity {
     }
 
     private void key(int code) {
+        if (muted && phoneHeld && code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) { mute(); return; }
         boolean sent = media.press(code);
         if (sent || code != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) return;
         // Nothing was playing. If the last player does not wake up by itself, open it.
@@ -764,19 +773,26 @@ public class HomeActivity extends Activity {
     private void mute() {
         AudioManager am = getSystemService(AudioManager.class);
         if (muted) {
-            boolean resume = phoneHeld && phone.on();
+            boolean resume = phoneHeld && !media.heard();
             am.abandonAudioFocus(focus);
             muted(false);
-            if (resume) media.hold(Phone.APP, false);
+            if (resume) media.toggle(true);
+            showMedia();
             return;
         }
         // Android Auto plays on when another app asks for quiet, so the phone is paused as well.
-        boolean heard = phoneApp && phone.on() && media.heard(Phone.APP);
-        muted(am.requestAudioFocus(focus, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED);
-        if (heard && muted) {
-            media.hold(Phone.APP, true);
-            phoneHeld = true;
-        }
+        boolean heard = phoneApp && media.heard();
+        muted(am.requestAudioFocus(focus, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED || heard);
+        if (heard) holdPhone();
+        // Another app says it is playing too. It goes quiet when asked, so sound that is left comes from the phone.
+        else if (phoneApp && phone.on()) main.postDelayed(() -> { if (muted && !phoneHeld && media.sound()) holdPhone(); }, 1000);
+    }
+
+    private void holdPhone() {
+        media.toggle(false);
+        phoneHeld = true;
+        showMedia();
+        main.postDelayed(() -> { if (muted && phoneHeld && media.sound()) media.pausePhone(); }, 6000);
     }
 
     private void volume(boolean on) {

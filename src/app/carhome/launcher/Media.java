@@ -8,6 +8,7 @@ import android.media.session.MediaController;
 import android.media.session.MediaSession;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
+import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.KeyEvent;
 import java.util.ArrayList;
@@ -22,6 +23,11 @@ final class Media {
     private boolean listening;
     /** False until notification access is allowed; the buttons then work as plain media keys. */
     boolean allowed;
+    /** True while a phone is connected through Open Headunit. */
+    boolean phone;
+    /** What the phone was just told to do: its sound takes a few seconds to follow. */
+    private boolean told;
+    private long until;
 
     Media(Context c, Runnable onChange) { this.c = c; this.onChange = onChange; }
 
@@ -87,9 +93,10 @@ final class Media {
 
     /** The newest app playing; else the one used last, even if paused; else null. */
     MediaController current() {
-        MediaController first = null, paused = null;
+        MediaController first = null, paused = null, car = null;
         String last = lastApp();
         for (MediaController m : watched) {
+            if (isPhone(m)) car = m;
             if (playing(m)) {
                 if (m.getSessionToken().equals(newest)) return remember(m);
                 if (first == null) first = m;
@@ -97,6 +104,7 @@ final class Media {
                 paused = m;
             }
         }
+        if (first == null && car != null && heard()) first = car;
         return first != null ? remember(first) : paused;
     }
 
@@ -117,31 +125,53 @@ final class Media {
 
     static boolean can(MediaController m, long action) { return m != null && m.getPlaybackState() != null && (m.getPlaybackState().getActions() & action) != 0; }
 
+    static boolean isPhone(MediaController m) { return m != null && m.getPackageName().equals(Phone.APP); }
+
+    /** Whether to show it as playing. */
+    boolean on(MediaController m) { return isPhone(m) ? heard() : playing(m); }
+
+    boolean sound() { return c.getSystemService(AudioManager.class).isMusicActive(); }
+
     /**
-     * True if this app is what is heard now. Open Headunit says "playing" as soon as a phone is connected, unless it was
-     * set to follow the phone's player, so the sound itself has to agree.
+     * True if the phone is what is heard now. Open Headunit often says "playing" or "stopped" when the phone's player is
+     * not, so only its "paused" is believed; otherwise there has to be sound that no other app claims.
      */
-    boolean heard(String pkg) {
-        if (!c.getSystemService(AudioManager.class).isMusicActive()) return false;
-        boolean other = false;
+    boolean heard() {
+        if (SystemClock.elapsedRealtime() < until) return told;
+        if (!sound()) return false;
+        boolean here = phone;
         for (MediaController m : watched) {
-            if (m.getPackageName().equals(pkg)) { if (playing(m)) return true; } else if (playing(m)) other = true;
+            if (!isPhone(m)) { if (playing(m)) return false; }
+            else if (playing(m)) here = true;
+            else if (m.getPlaybackState() != null && m.getPlaybackState().getState() == PlaybackState.STATE_PAUSED) return false;
         }
-        return !other;
+        return here;
     }
 
-    /** Pauses or resumes one app, whatever it says it is doing. */
-    void hold(String pkg, boolean pause) {
+    /** Plays or pauses the phone's music with the one key that does both, as a steering wheel does, so no state is needed. */
+    void toggle(boolean play) {
+        told = play;
+        until = SystemClock.elapsedRealtime() + 5000;
+        phoneKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+    }
+
+    /** Pauses the phone's music. Does nothing if it is paused already, but not every phone listens to this key. */
+    void pausePhone() { phoneKey(KeyEvent.KEYCODE_MEDIA_PAUSE); }
+
+    private void phoneKey(int key) {
+        // Open Headunit tells two presses apart by their time.
+        long t = SystemClock.uptimeMillis();
+        KeyEvent down = new KeyEvent(t, t, KeyEvent.ACTION_DOWN, key, 0), up = new KeyEvent(t, t, KeyEvent.ACTION_UP, key, 0);
         for (MediaController m : watched) {
-            if (!m.getPackageName().equals(pkg)) continue;
-            if (pause) m.getTransportControls().pause(); else m.getTransportControls().play();
+            if (!isPhone(m)) continue;
+            m.dispatchMediaButtonEvent(down);
+            m.dispatchMediaButtonEvent(up);
             return;
         }
         if (allowed) return;
-        int key = pause ? KeyEvent.KEYCODE_MEDIA_PAUSE : KeyEvent.KEYCODE_MEDIA_PLAY;
         AudioManager a = c.getSystemService(AudioManager.class);
-        a.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, key));
-        a.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, key));
+        a.dispatchMediaKeyEvent(down);
+        a.dispatchMediaKeyEvent(up);
     }
 
     /** Returns false if there was nothing to control, so the caller can open an app instead. */
@@ -157,6 +187,7 @@ final class Media {
         MediaController.TransportControls t = m.getTransportControls();
         if (key == KeyEvent.KEYCODE_MEDIA_NEXT) { if (can(m, PlaybackState.ACTION_SKIP_TO_NEXT)) t.skipToNext(); }
         else if (key == KeyEvent.KEYCODE_MEDIA_PREVIOUS) { if (can(m, PlaybackState.ACTION_SKIP_TO_PREVIOUS)) t.skipToPrevious(); }
+        else if (isPhone(m)) toggle(!heard());
         else if (playing(m)) t.pause();
         else t.play();
         return true;

@@ -57,7 +57,8 @@ Car Home can't run Android Auto itself. **[Open Headunit](https://github.com/and
 
 - **Tap** to connect the phone, or to go back to Android Auto. **Hold** to disconnect.
 - **Mute** also pauses the phone's music, and starts it again afterwards.
-- The **Map** button shows the next turn, the road and the arrival time while the phone is navigating.
+- The **Map** button opens Android Auto while the phone is connected. **Hold** it for the display's own maps app. It also shows the next turn, the road and the arrival time while the phone is navigating.
+- **Work**, **Home**, **Fuel station** and **Parking** still open in the display's own maps app, because Android Auto can't be given a destination.
 
 To set it up, while parked:
 
