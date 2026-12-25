@@ -295,6 +295,108 @@ final class Logic {
         return accuracy < 50 && metres > 50 && metres / seconds < 45 ? metres / 1000 : 0;
     }
 
+    // ---- The phone, connected through Open Headunit ----
+    static final class Link {
+        static final int OFF = 0, CONNECTING = 1, ON = 2, FAILED = 3;
+        int mode = OFF;
+        private long since;
+
+        /** What Open Headunit announced. Words it may add later change nothing. */
+        void said(String state, long now) {
+            if (state == null) return;
+            switch (state) {
+                case "connecting": set(CONNECTING, now); break;
+                case "connected": case "projecting": set(ON, now); break;
+                case "disconnected": set(OFF, now); break;
+                case "failed": set(FAILED, now); break;
+                default: break;
+            }
+        }
+
+        /** The answer to a question. "Not connected" is also the answer while it is still connecting, and after it failed. */
+        void answered(boolean connected, long now) {
+            if (connected) set(ON, now); else if (mode == ON) set(OFF, now);
+        }
+
+        /** Open Headunit may be closed halfway and then never says how it ended. */
+        void check(long now) { if (mode == CONNECTING && now - since > 90000) set(OFF, now); }
+
+        private void set(int to, long now) {
+            if (mode != to || to == CONNECTING) since = now;
+            mode = to;
+        }
+
+        String label() { return mode == ON ? "Android Auto" : mode == CONNECTING ? "Connecting" : mode == FAILED ? "Try again" : "Connect phone"; }
+    }
+
+    /** The next turn of the route on the phone. Kept as numbers, so a change of units shows at once. */
+    static final class Turn {
+        static final int AHEAD = 0, LEFT = 1, RIGHT = 2;
+        /** By Android Auto's number for the kind of turn; null where it says nothing useful. */
+        private static final String[] KIND = {null, "Set off", null, "Slight turn", "Turn", "Sharp turn", "U-turn", "Take the ramp", "Take the exit", "Keep", "Merge",
+            "Enter the roundabout", "Leave the roundabout", "Roundabout", "Straight on", null, "Ferry", "Train ferry", null, "Arrive"};
+        private static final int STRAIGHT = 14, ROUNDABOUT = 13, FERRY = 16, DESTINATION = 19;
+        final int side, kind;
+        final String road;
+        private final int metres, exit, total;
+        private final String eta;
+
+        private Turn(int metres, int kind, int side, int exit, String road, int total, String eta) {
+            this.metres = metres;
+            this.kind = kind;
+            this.side = side == LEFT || side == RIGHT ? side : AHEAD;
+            this.exit = exit;
+            this.road = road;
+            this.total = total;
+            this.eta = eta;
+        }
+
+        /** Null when there is no route: Open Headunit says so by sending everything empty. Distances in metres, below 0 when not known. */
+        static Turn of(int metres, int kind, int side, int exit, String road, int total, String eta) {
+            if (kind < 0 || kind >= KIND.length) kind = 0;
+            road = tidy(road);
+            if (metres < 0 && KIND[kind] == null && road.isEmpty()) return null;
+            return new Turn(metres, kind, side, exit, road, total, tidy(eta));
+        }
+
+        /** Any app could send this, so nothing in it is trusted to be short or on one line. */
+        private static String tidy(String s) {
+            s = s == null ? "" : s.replaceAll("\\s+", " ").trim();
+            return s.length() > 80 ? s.substring(0, 80) : s;
+        }
+
+        boolean arriving() { return kind == DESTINATION; }
+
+        String distance() { return metres < 0 ? "Next" : metres < 10 ? "Now" : away(metres); }
+
+        String what() {
+            String s = KIND[kind];
+            if (s == null) return "Continue";
+            if (kind == ROUNDABOUT) return exit > 0 ? s + ", exit " + exit : s;
+            if (side == AHEAD) return s.equals("Keep") ? "Fork" : s;
+            String to = side == LEFT ? "left" : "right";
+            if (kind == STRAIGHT) return "Keep " + to;
+            if (kind == DESTINATION) return "Arrive, on the " + to;
+            return kind > ROUNDABOUT || kind == 11 || kind == 12 || kind == 1 ? s : kind == 7 || kind == 8 ? s + ", " + to : s + " " + to;
+        }
+
+        /** "Arrive 5:42 PM, 12 km", with whatever part is known. */
+        String arrival() {
+            String left = total < 0 ? "" : away(total);
+            return eta.isEmpty() ? left.isEmpty() ? "" : left + " to go" : "Arrive " + eta + (left.isEmpty() ? "" : ", " + left);
+        }
+    }
+
+    /** A distance to read at a glance: 350 m, 1.2 km, 12 km; or feet (yards in the UK) and miles. */
+    static String away(int metres) {
+        double big = dist(metres / 1000.0);
+        if (units == METRIC ? metres < 995 : big < 0.19) {
+            if (units == METRIC) return Math.round(metres / 10.0) * 10 + " m";
+            return units == US ? Math.max(1, Math.round(metres * 3.28084 / 50)) * 50 + " ft" : Math.max(1, Math.round(metres * 1.09361 / 10)) * 10 + " yd";
+        }
+        return (big < 9.95 ? String.format(Locale.ROOT, "%.1f", big) : String.valueOf(Math.round(big))) + " " + distUnit();
+    }
+
     // ---- Fuel meter ----
     static final int DOTS = 84;
 

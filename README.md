@@ -1,5 +1,9 @@
 # Car Home
 
+> **Unofficial test version with Android Auto support.** This is a changed copy of [Car Home by mrtanmaypandey](https://github.com/mrtanmaypandey/car-home), not the official app, and it hasn't been tested on many displays yet.
+>
+> **[⬇ Download CarHome-test.apk](https://github.com/vsrichaitanya/best-car-home/raw/download/CarHome-test.apk)** on the display and open it to install. Uninstall the official Car Home first, which erases its settings. Fuel Log figures don't show in this version. The Releases, website and setup guide linked below are for the official app.
+
 A free, fast home screen for aftermarket Android car displays. It is under 1 MB and made for slow displays with little memory. No ads, no accounts, no tracking.
 
 **Website: [carhome.bytanmay.com](https://carhome.bytanmay.com)**, with step-by-step setup, a check for your display, and tips for making a slow one faster.
@@ -10,6 +14,7 @@ A free, fast home screen for aftermarket Android car displays. It is under 1 MB 
 - Speed while driving, with an optional warning above a limit you choose
 - One tap to your maps app, Work and Home
 - One music panel that controls whichever app is playing, and a big Mute button
+- With the optional Open Headunit app: a button for Android Auto, and the next turn on the Map button
 - Air quality and weather, with alerts for fog, rain, snow, ice and storms
 - Four buttons you can point at any app: hold one to change it
 - Your car's shape and colour, or your own picture
@@ -26,7 +31,7 @@ Pictures are drawn from the app's own code with sample data.
 
 ## Install
 
-You need a car display that runs Android 8.0 or newer. The layout adjusts to wide and upright screens of any size. This is not an Android Auto or CarPlay app.
+You need a car display that runs Android 8.0 or newer. The layout adjusts to wide and upright screens of any size. This is not an Android Auto or CarPlay app, but it works with one: see [Android Auto](#android-auto).
 
 Do this while parked. The [setup guide](https://carhome.bytanmay.com/setup) shows every way to install it, including USB, phone and computer. In short:
 
@@ -45,6 +50,24 @@ Do this while parked. The [setup guide](https://carhome.bytanmay.com/setup) show
 - **Mute doesn't stop the FM radio or AUX:** on many displays those don't go through Android, so no app can mute them.
 - **Go back to the old home screen:** uninstall Car Home.
 - **Something else:** open an [issue](https://github.com/mrtanmaypandey/car-home/issues) with your display's Android version and screen size.
+
+## Android Auto
+
+Car Home can't run Android Auto itself. **[Open Headunit](https://github.com/andreknieriem/open-headunit)**, a separate app by another developer, can. When it is installed, Car Home shows a phone button beside Mute:
+
+- **Tap** to connect the phone, or to go back to Android Auto. **Hold** to disconnect.
+- **Mute** also pauses the phone's music, and starts it again afterwards.
+- The **Map** button shows the next turn, the road and the arrival time while the phone is navigating.
+
+To set it up, while parked:
+
+1. Install Open Headunit from its [releases on GitHub](https://github.com/andreknieriem/open-headunit/releases). Its Play Store version can't share directions.
+2. Open it and connect the phone once.
+3. For directions, open its Settings, Advanced, Navigation, **Share navigation with apps**, and choose Car Home.
+4. For song names, open its Settings, Advanced, Audio, and turn on **AA now playing on media session**.
+5. Keep its **Use as Car Launcher** off, so that the Home button opens Car Home.
+
+The same steps are in Car Home's Settings under Android Auto. Open Headunit doesn't tell other apps about CarPlay, so the phone button and directions work with Android Auto only.
 
 ## Privacy
 

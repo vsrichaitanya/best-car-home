@@ -134,6 +134,52 @@ public class LogicTest {
         } finally { Logic.units = Logic.METRIC; }
         assertEquals("$1,234,567", Logic.money("$", 1234567)); assertEquals("\u20b912,34,567", Logic.money("\u20b9", 1234567)); assertEquals("$950", Logic.money("$", 950));
     }
+    @Test public void phoneLink() {
+        Logic.Link l = new Logic.Link();
+        assertEquals("Connect phone", l.label());
+        l.said("connecting", 1000); assertEquals("Connecting", l.label());
+        l.answered(false, 2000); assertEquals("still connecting", Logic.Link.CONNECTING, l.mode);
+        l.said("connected", 3000); l.said("projecting", 4000); assertEquals("Android Auto", l.label());
+        l.said("something new", 5000); l.said(null, 5000); assertEquals(Logic.Link.ON, l.mode);
+        l.answered(false, 6000); assertEquals("closed without a word", Logic.Link.OFF, l.mode);
+        l.answered(true, 7000); assertEquals(Logic.Link.ON, l.mode);
+        l.said("disconnected", 8000); assertEquals(Logic.Link.OFF, l.mode);
+        l.said("failed", 9000); assertEquals("Try again", l.label());
+        l.answered(false, 9500); assertEquals("asking does not hide a failure", Logic.Link.FAILED, l.mode);
+    }
+    @Test public void connectingDoesNotLastForever() {
+        Logic.Link l = new Logic.Link();
+        l.said("connecting", 0); l.check(60000); assertEquals(Logic.Link.CONNECTING, l.mode);
+        l.said("connecting", 60000); l.check(120000); assertEquals("a new try counts from its own start", Logic.Link.CONNECTING, l.mode);
+        l.check(150001); assertEquals(Logic.Link.OFF, l.mode);
+        l.said("projecting", 0); l.check(9_000_000); assertEquals("a long drive stays connected", Logic.Link.ON, l.mode);
+    }
+    static String turn(int kind, int side) { return Logic.Turn.of(300, kind, side, -1, "", -1, "").what(); }
+    @Test public void nextTurnInWords() {
+        assertEquals("Turn left", turn(4, 1)); assertEquals("Turn right", turn(4, 2)); assertEquals("Turn", turn(4, 3)); assertEquals("Turn", turn(4, 0));
+        assertEquals("Keep left", turn(14, 1)); assertEquals("Straight on", turn(14, 0)); assertEquals("Keep right", turn(9, 2)); assertEquals("Fork", turn(9, 0));
+        assertEquals("Take the exit, right", turn(8, 2)); assertEquals("U-turn left", turn(6, 1)); assertEquals("Arrive, on the left", turn(19, 1)); assertEquals("Arrive", turn(19, 0));
+        assertEquals("Leave the roundabout", turn(12, 1)); assertEquals("Ferry", turn(16, 0));
+        assertEquals("Roundabout, exit 2", Logic.Turn.of(300, 13, 0, 2, "", -1, "").what()); assertEquals("Roundabout", turn(13, 0));
+        for (int k : new int[] {0, 2, 15, 18, 20, 31, -1}) assertEquals("kind " + k, "Continue", turn(k, 0));
+    }
+    @Test public void nextTurnEndsWithTheRoute() {
+        assertNull("everything empty is the end", Logic.Turn.of(-1, 0, 3, -1, "", -1, ""));
+        assertNull(Logic.Turn.of(-1, 0, 3, -1, null, -1, null));
+        assertNotNull(Logic.Turn.of(300, 0, 3, -1, "", -1, "")); assertNotNull(Logic.Turn.of(-1, 0, 3, -1, "MG Road", -1, ""));
+        Logic.Turn t = Logic.Turn.of(-1, 4, 1, -1, " MG\n  Road ", 12300, "5:42 PM");
+        assertEquals("Next", t.distance()); assertEquals("MG Road", t.road); assertEquals("Arrive 5:42 PM, 12 km", t.arrival());
+        assertEquals("12 km to go", Logic.Turn.of(5, 4, 1, -1, "", 12300, "").arrival()); assertEquals("Arrive 17:42", Logic.Turn.of(5, 4, 1, -1, "", -1, "17:42").arrival()); assertEquals("", Logic.Turn.of(5, 4, 1, -1, "", -1, "").arrival());
+        assertEquals("Now", Logic.Turn.of(5, 4, 1, -1, "", -1, "").distance());
+        char[] long1 = new char[500]; Arrays.fill(long1, 'x'); assertEquals(80, Logic.Turn.of(5, 4, 1, -1, new String(long1), -1, "").road.length());
+    }
+    @Test public void distancesAtAGlance() {
+        assertEquals("10 m", Logic.away(10)); assertEquals("350 m", Logic.away(347)); assertEquals("990 m", Logic.away(994)); assertEquals("1.0 km", Logic.away(995)); assertEquals("1.2 km", Logic.away(1234)); assertEquals("9.9 km", Logic.away(9949)); assertEquals("10 km", Logic.away(9950)); assertEquals("124 km", Logic.away(123600));
+        try {
+            Logic.units = Logic.US; assertEquals("50 ft", Logic.away(10)); assertEquals("500 ft", Logic.away(150)); assertEquals("0.2 mi", Logic.away(310)); assertEquals("1.0 mi", Logic.away(1609));
+            Logic.units = Logic.UK; assertEquals("160 yd", Logic.away(150)); assertEquals("10 yd", Logic.away(10)); assertEquals("12 mi", Logic.away(19312));
+        } finally { Logic.units = Logic.METRIC; }
+    }
     /** Any window a car display could give: panels inside the screen, none overlapping, none smaller than designed. */
     @Test public void panelsFitEveryScreen() {
         int[][] least = {{440, 628}, {428, 250}, {396, 112}, {396, 242}, {356, 250}, {356, 112}, {356, 242}, {880, 628}};

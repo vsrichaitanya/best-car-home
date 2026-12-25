@@ -117,6 +117,33 @@ final class Media {
 
     static boolean can(MediaController m, long action) { return m != null && m.getPlaybackState() != null && (m.getPlaybackState().getActions() & action) != 0; }
 
+    /**
+     * True if this app is what is heard now. Open Headunit says "playing" as soon as a phone is connected, unless it was
+     * set to follow the phone's player, so the sound itself has to agree.
+     */
+    boolean heard(String pkg) {
+        if (!c.getSystemService(AudioManager.class).isMusicActive()) return false;
+        boolean other = false;
+        for (MediaController m : watched) {
+            if (m.getPackageName().equals(pkg)) { if (playing(m)) return true; } else if (playing(m)) other = true;
+        }
+        return !other;
+    }
+
+    /** Pauses or resumes one app, whatever it says it is doing. */
+    void hold(String pkg, boolean pause) {
+        for (MediaController m : watched) {
+            if (!m.getPackageName().equals(pkg)) continue;
+            if (pause) m.getTransportControls().pause(); else m.getTransportControls().play();
+            return;
+        }
+        if (allowed) return;
+        int key = pause ? KeyEvent.KEYCODE_MEDIA_PAUSE : KeyEvent.KEYCODE_MEDIA_PLAY;
+        AudioManager a = c.getSystemService(AudioManager.class);
+        a.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, key));
+        a.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, key));
+    }
+
     /** Returns false if there was nothing to control, so the caller can open an app instead. */
     boolean press(int key) {
         MediaController m = allowed ? current() : null;

@@ -23,6 +23,9 @@ public class Preview {
         Context.P.m.put("light", false);
         Logic.units = Logic.METRIC;
         Fuel.here = true;
+        Phone.here = false;
+        Phone.mode = Logic.Link.OFF;
+        Phone.T = null;
         Fuel.m = new HashMap<>();
         long now = System.currentTimeMillis();
         Object[] f = {"currency", "$", "as_of", now, "litres_left", 24.5, "litres_known", 1, "kmpl", 15.8, "month_fuel", 1280.0, "last_fill", now - 3 * 86400000L, "service_km_left", 2400.0,
@@ -43,6 +46,8 @@ public class Preview {
         w.hours = new String[][] {{Logic.hour(9), "sun", Logic.deg(22), "Clear"}, {Logic.hour(10), "cloud", Logic.deg(23), "Some cloud"}, {Logic.hour(11), "rain", Logic.deg(22), "Rain 60%"}, {Logic.hour(12), "storm", Logic.deg(20), "Rain 100%"}, {Logic.hour(13), "fog", Logic.deg(19), "Fog"}, {Logic.hour(14), "moon", Logic.deg(18), "Clear"}};
         Weather.W = w;
     }
+
+    static void phone(int mode, Logic.Turn t) { Phone.here = true; Phone.mode = mode; Phone.T = t; }
 
     static void drive(double kmh, double km) {
         for (int i = 0; i < 1500; i++) DriveService.trip.update(i * 1000L, kmh, km / 1500);
@@ -101,6 +106,9 @@ public class Preview {
             for (String sheet : new String[] {"All apps", "Air quality", "Choose your car", "Work"}) { base(); shot(n + "-" + sheet.toLowerCase().replace(' ', '-'), z[0], z[1], sheet); }
             base(); Fuel.here = false; drive(94, 38.4); Context.P.m.put("limit", 90); Logic.units = Logic.METRIC; shot(n + "-driving", z[0], z[1]);
             base(); Context.P.m.remove("set up"); Media.on = false; Context.P.m.put("nogps", true); Weather.W = null; shot(n + "-first-start", z[0], z[1]);
+            base(); phone(Logic.Link.OFF, null); shot(n + "-phone", z[0], z[1]);
+            base(); phone(Logic.Link.ON, Logic.Turn.of(1240, 13, 0, 2, "Mahatma Gandhi Road", 118300, "12:42 PM")); drive(52, 7.9); shot(n + "-phone-route", z[0], z[1], "Mute");
+            base(); phone(Logic.Link.FAILED, null); shot(n + "-phone-help", z[0], z[1], "All apps", "Settings", "Android Auto, How to");
             base(); shot(n + "-about", z[0], z[1], "All apps", "Settings", "About and privacy, Open");
             base(); shot(n + "-voice", z[0], z[1], "All apps", "Settings", "Welcome voice, Off");
         }
