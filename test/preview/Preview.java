@@ -39,6 +39,8 @@ public class Preview {
         DriveService.trip = new Logic.Trip();
         DriveService.log = new Logic.DriveLog();
         DriveService.kmh = 0;
+        DriveService.speeding = new Logic.Speeding();
+        Welcome.first = false;
         weather(21, 0, 5000, 62, false);
     }
 
@@ -128,6 +130,11 @@ public class Preview {
             base(); phone(Logic.Link.OFF, null); Context.P.m.put("simple", false); shot(n + "-phone", z[0], z[1]);
             base(); Context.P.m.put("simple", false); phone(Logic.Link.ON, Logic.Turn.of(1240, 13, 0, 2, "Mahatma Gandhi Road", 118300, "12:42 PM")); drive(52, 7.9); shot(n + "-phone-route", z[0], z[1], "Mute");
             base(); phone(Logic.Link.FAILED, null); shot(n + "-phone-help", z[0], z[1], "Settings", "Android Auto, How to");
+            base(); tooFast(); shot(n + "-too-fast", z[0], z[1]);
+            base(); phone(Logic.Link.ON, null); tooFast(); shot(n + "-simple-too-fast", z[0], z[1]);
+            base(); Welcome.first = true; shot(n + "-hello", z[0], z[1]);
+            base(); Welcome.first = true; Context.P.m.put("name", "Maximiliana Longname"); shot(n + "-hello-name", z[0], z[1]);
+            base(); Context.P.m.put("limit", 90); shot(n + "-hello-settings", z[0], z[1], "All apps", "Settings", "Welcome animation, On");
             base(); shot(n + "-theme", z[0], z[1], "All apps", "Settings", "Theme, Classic", "Sunset");
             base(); shot(n + "-about", z[0], z[1], "All apps", "Settings", "About and privacy, Open");
             base(); shot(n + "-voice", z[0], z[1], "All apps", "Settings", "Welcome voice, Off");
@@ -139,10 +146,19 @@ public class Preview {
             theme(t, day); phone(Logic.Link.OFF, null); shot(n + "-settings", 1024, 600, "Settings");
             theme(t, day); phone(Logic.Link.OFF, null); shot(n + "-themes", 1280, 660, "Settings", "Theme, ");
             theme(t, day); shot(n + "-full", 1280, 660);
+            theme(t, day); phone(Logic.Link.ON, null); tooFast(); shot(n + "-too-fast", 1280, 660);
+            theme(t, day); Welcome.first = true; Context.P.m.put("name", "Asha"); shot(n + "-hello", 1280, 660);
             theme(t, day); drive(152, 38.4); Context.P.m.put("limit", 90); shot(n + "-full-driving", 1280, 660, "Mute");
         }
         if (part == 0) looks();
         System.exit(bad ? 1 : 0);
+    }
+
+    /** Over the limit for a few seconds. */
+    static void tooFast() {
+        drive(152, 38.4);
+        Context.P.m.put("limit", 90);
+        for (int i = 0; i < 4; i++) DriveService.speeding.update(android.os.SystemClock.elapsedRealtime() - 5000 + i * 1000, 94.4, 90, 2);
     }
 
     static void theme(int t, boolean day) { base(); Context.P.m.put("theme", t); Context.P.m.put("light", day); }

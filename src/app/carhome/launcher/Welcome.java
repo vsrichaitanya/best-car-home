@@ -26,6 +26,15 @@ final class Welcome {
 
     static int choice(Context c) { return Store.prefs(c).getInt("voice", OFF); }
 
+    /** True once after each start of the display. */
+    static boolean first(Context c) {
+        int boot = Settings.Global.getInt(c.getContentResolver(), Settings.Global.BOOT_COUNT, 0);
+        if (boot == 0) return SystemClock.elapsedRealtime() < 180000; // Not counted here.
+        if (Store.prefs(c).getInt("greeted", -1) == boot) return false;
+        Store.prefs(c).edit().putInt("greeted", boot).apply();
+        return true;
+    }
+
     static void maybe(Context c) {
         int boot = Settings.Global.getInt(c.getContentResolver(), Settings.Global.BOOT_COUNT, 0);
         boolean heard = Store.prefs(c).getInt("boot", -1) == boot;

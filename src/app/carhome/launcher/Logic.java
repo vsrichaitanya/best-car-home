@@ -447,6 +447,35 @@ final class Logic {
         return (int) Math.max(1, Math.min(DOTS, steps + lean));
     }
 
+    // ---- Too fast ----
+    /** Decides when to warn. The warning lasts a minute, also after slowing down. */
+    static final class Speeding {
+        static final long SHOWN = 60000, STEADY = 2000, AGAIN = 60000, STILL = 5 * 60000;
+        private long since, until, next;
+
+        /** True when a warning begins: a little over the limit, for longer than a moment. Comes back a minute after the last one, or after five without ever slowing down. */
+        boolean update(long now, double speed, int limit, double margin) {
+            if (limit <= 0) { since = until = next = 0; return false; }
+            if (speed <= limit) {
+                since = 0;
+                next = Math.min(next, until + AGAIN);
+                return false;
+            }
+            if (since == 0 && speed > limit + margin) since = now;
+            if (since == 0 || now - since < STEADY || now < next) return false;
+            until = now + SHOWN;
+            next = until + STILL;
+            return true;
+        }
+
+        boolean shows(long now) { return now < until; }
+
+        void dismiss(long now) { until = Math.min(until, now); }
+    }
+
+    // ---- Startup greeting ----
+    static String greeting(int hour) { return hour >= 4 && hour < 12 ? "Good morning" : hour >= 12 && hour < 17 ? "Good afternoon" : "Good evening"; }
+
     // ---- Startup voice ----
     /** Plays unless the car was off for under ten minutes. An unset clock says nothing about the gap, so it plays. */
     static boolean welcome(long now, long lastAlive) { return lastAlive == 0 || now < lastAlive || now - lastAlive >= 10 * 60000L; }

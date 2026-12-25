@@ -8,6 +8,8 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
@@ -16,10 +18,12 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.SystemClock;
+import java.util.Locale;
 
 /** Follows speed and distance by GPS while the car is on, whichever app is in front. */
 public class DriveService extends Service implements LocationListener {
     static final Logic.Trip trip = new Logic.Trip();
+    static final Logic.Speeding speeding = new Logic.Speeding();
     static Logic.DriveLog log;
     /** km/h, or -1 without a satellite signal. */
     static double kmh = -1;
@@ -44,6 +48,7 @@ public class DriveService extends Service implements LocationListener {
     @Override public void onCreate() {
         super.onCreate();
         log(this);
+        Logic.units = Store.prefs(this).getInt("units", Logic.unitsFor(Locale.getDefault().getCountry())); // Android can restart this without the home screen.
         getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("drive", "Trip and speed", NotificationManager.IMPORTANCE_MIN));
         try {
             startForeground(1, new Notification.Builder(this, "drive").setSmallIcon(R.drawable.ic_maps).setContentTitle("Following your trip").build());
@@ -102,7 +107,18 @@ public class DriveService extends Service implements LocationListener {
         kmh = l.hasSpeed() ? l.getSpeed() * 3.6 : 0;
         if (km > 0) log.add(l.getTime(), km);
         if (trip.update(t, kmh, km)) save();
+        if (speeding.update(t, Logic.dist(kmh), Store.prefs(this).getInt("limit", 0), Logic.units == Logic.METRIC ? 3 : 2) && Store.prefs(this).getBoolean("limit sound", true) && !Store.prefs(this).getBoolean("muted", false)) beep();
         changed();
+    }
+
+    /** Heard over Android Auto and maps too. Goes out as an alarm: as music it would look as if the phone had begun to play. */
+    private void beep() {
+        try {
+            ToneGenerator t = new ToneGenerator(AudioManager.STREAM_ALARM, 90);
+            t.startTone(ToneGenerator.TONE_PROP_BEEP2, 600);
+            main.postDelayed(() -> t.startTone(ToneGenerator.TONE_PROP_BEEP2, 600), 900);
+            main.postDelayed(t::release, 2500);
+        } catch (RuntimeException e) { /* This display has no sound to spare. The screen still warns. */ }
     }
 
     private void save() {

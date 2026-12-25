@@ -99,7 +99,14 @@ public class HomeActivity extends Activity {
     /** Mute paused the phone's music, so it has to start it again. */
     private boolean phoneHeld;
     private boolean visible, fetching, reading, muted, showHidden;
-    private long nextWeather, fuelRead, asked;
+    private long nextWeather, fuelRead, asked, slept;
+    /** The greeting over the whole screen, while it shows. */
+    private FrameLayout hello;
+    private final Runnable helloEnds = this::endHello;
+    /** The warning in place of the speed or the time. */
+    private FrameLayout calm;
+    private TextView calmSpeed;
+    private boolean calmOn;
 
     // ---- Life ----
     @Override protected void onCreate(Bundle state) {
@@ -130,6 +137,7 @@ public class HomeActivity extends Activity {
         if (Store.prefs(this).getBoolean("muted", false)) volume(false); // The power went while muted.
         Store.prefs(this).edit().putBoolean("muted", false).apply();
         Welcome.maybe(getApplicationContext());
+        slept = SystemClock.elapsedRealtime() - SystemClock.uptimeMillis();
     }
 
     /** Lays the screen out again if the room for it changed: first start, turned, or split screen. */
@@ -137,10 +145,13 @@ public class HomeActivity extends Activity {
         int w = frame.getWidth() - frame.getPaddingLeft() - frame.getPaddingRight(), h = frame.getHeight() - frame.getPaddingTop() - frame.getPaddingBottom();
         if (w <= 0 || h <= 0 || root != null && root.getTag().equals(w + "x" + h)) return;
         String open = sheetName;
+        boolean ready = Store.prefs(this).getBoolean("set up", false), greet = hello != null || root == null && ready && greets() && Welcome.first(this);
+        dropHello();
         grid = new Logic.Grid(w, h, simple());
         build();
         root.setTag(w + "x" + h);
-        if (!Store.prefs(this).getBoolean("set up", false)) openSettings();
+        if (greet) hello();
+        if (!ready) openSettings();
         else if ("All apps".equals(open)) openApps();
         else if ("Settings".equals(open)) openSettings();
     }
@@ -167,6 +178,10 @@ public class HomeActivity extends Activity {
             if (differs) { build(); fitTag(); }
             if (settings) openSettings();
         }
+        // Many displays only sleep while the car is off, and never start again.
+        long asleep = SystemClock.elapsedRealtime() - SystemClock.uptimeMillis();
+        if (root != null && asleep - slept > 10 * 60000 && greets()) hello();
+        slept = asleep;
         if (root != null && simple) loadStrip();
         if (fuelLog && SystemClock.elapsedRealtime() > fuelRead) readFuel();
         if (!fuelLog) DriveService.log(this).forgetBefore(Store.now() - 40 * 86400000L);
@@ -204,7 +219,7 @@ public class HomeActivity extends Activity {
 
     private boolean located() { return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED; }
 
-    @Override public void onBackPressed() { closeSheet(); }
+    @Override public void onBackPressed() { if (hello != null) endHello(); else closeSheet(); }
 
     private final Runnable everySecond = new Runnable() {
         @Override public void run() {
@@ -612,15 +627,113 @@ public class HomeActivity extends Activity {
 
         if (simple) buildMute(music, 3 * side, w - 3 * side, bh); else buildMute();
         if (simple) buildStrip(); else buildButtons();
+        buildCalm();
 
         frame.removeAllViews();
         frame.addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (hello != null) frame.addView(hello);
         if (!simple) gauge.driving(DriveService.trip.mode == Logic.Trip.DRIVE, false);
         showCar();
         showWeather();
         showMedia();
         showMute();
         showPhone();
+    }
+
+    /** Lies over the clock or the speed, and shows only while the warning lasts. */
+    private void buildCalm() {
+        int w = grid.at[Logic.CAR][2], h = grid.at[Logic.CAR][3], top = (h - 262) / 2;
+        calm = panel(Logic.CAR);
+        ((GradientDrawable) calm.getBackground()).setColor(p.alert);
+        FrameLayout b = button(calm, "Calm down. Take a deep breath and ride slow. Tap to close", 0, 0, w, h, () -> { DriveService.speeding.dismiss(SystemClock.elapsedRealtime()); showCar(); });
+        text(b, "Calm down", 8, top, w - 16, 100, 84, figures, Color.WHITE, Gravity.CENTER);
+        text(b, "Take a deep breath", 8, top + 108, w - 16, 42, 34, bold, Color.WHITE, Gravity.CENTER);
+        text(b, "and ride slow", 8, top + 150, w - 16, 42, 34, bold, Color.WHITE, Gravity.CENTER);
+        calmSpeed = text(b, "", 8, top + 216, w - 16, 40, 30, medium, Color.WHITE, Gravity.CENTER);
+        calm.setVisibility(View.GONE);
+        calmOn = false;
+    }
+
+    // ---- The greeting when the display starts ----
+    /** Never while driving: Android may restart the home screen on the way. */
+    private boolean greets() { return Store.prefs(this).getBoolean("hello", true) && DriveService.trip.mode != Logic.Trip.DRIVE; }
+
+    /** The driver's car rolls in under a few words. Only finished pictures move, which is light work for a slow display. */
+    private void hello() {
+        dropHello();
+        float k = grid.scale;
+        int w = (int) ((frame.getWidth() - frame.getPaddingLeft() - frame.getPaddingRight()) / k), h = (int) ((frame.getHeight() - frame.getPaddingTop() - frame.getPaddingBottom()) / k);
+        String name = Store.prefs(this).getString("name", "");
+        int more = name.isEmpty() ? 0 : 88, top = (h - 456 - more) / 2, road = top + 440 + more;
+        FrameLayout f = new FrameLayout(this);
+        f.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {p.bg, p.bgEnd}));
+        FrameLayout b = button(f, "Welcome. Tap to skip", 0, 0, w, h, this::endHello);
+        TextView words = text(b, Store.clockSet(this) ? Logic.greeting(now().getHour()) : "Welcome", 32, top, w - 64, 104, 88, figures, p.ink, Gravity.CENTER);
+        TextView who = text(b, name, 32, top + 104, w - 64, 88, 68, bold, p.accent, Gravity.CENTER);
+        TextView wish = text(b, "Have a safe drive", 32, top + 112 + more, w - 64, 40, 32, medium, p.soft, Gravity.CENTER);
+        View line = put(b, new View(this), w / 2 - 330, road, 660, 4);
+        line.setBackgroundColor(p.accent);
+        CarArt art = CarArt.chosen(this);
+        float size = 1.9f * k;
+        View car = put(b, new View(this) {
+            @Override protected void onDraw(android.graphics.Canvas c) { c.scale(size, size); art.draw(c, 0, 0, 255); }
+        }, w / 2 - 224, road - 222, 449, 236);
+        hello = f;
+        frame.addView(f, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        car.setTranslationX(px(w / 2f + 240));
+        car.animate().translationX(0).setDuration(1500).setInterpolator(new PathInterpolator(.1f, .7f, .2f, 1)).withLayer();
+        rise(line, 0);
+        rise(words, 400);
+        rise(who, 700);
+        rise(wish, 1100);
+        main.postDelayed(helloEnds, 3600);
+    }
+
+    private void rise(View v, long after) {
+        v.setAlpha(0);
+        v.setTranslationY(px(24));
+        v.animate().alpha(1).translationY(0).setStartDelay(after).setDuration(600).setInterpolator(new PathInterpolator(.3f, .7f, .25f, 1)).withLayer();
+    }
+
+    private void endHello() {
+        if (hello == null) return;
+        FrameLayout f = hello;
+        hello = null;
+        main.removeCallbacks(helloEnds);
+        f.setClickable(false);
+        f.animate().alpha(0).setDuration(400).withLayer().withEndAction(() -> { if (f.getParent() != null) ((ViewGroup) f.getParent()).removeView(f); });
+    }
+
+    /** At once, to draw it again in another size. */
+    private void dropHello() {
+        if (hello == null) return;
+        frame.removeView(hello);
+        hello = null;
+        main.removeCallbacks(helloEnds);
+    }
+
+    private void openHello() {
+        FrameLayout s = openSheet("Welcome animation");
+        boolean on = Store.prefs(this).getBoolean("hello", true);
+        String name = Store.prefs(this).getString("name", "");
+        settingY = 98;
+        setting(s, "Show when the car starts", "Under four seconds. A tap skips it", on ? "On" : "Off", () -> { Store.prefs(this).edit().putBoolean("hello", !on).apply(); openHello(); });
+        setting(s, "Your name", "Shown under the greeting", name.isEmpty() ? "Add" : name, this::askName);
+        setting(s, "Try it", "See it now", "Play", this::hello);
+    }
+
+    private void askName() {
+        android.widget.EditText e = new android.widget.EditText(this);
+        e.setSingleLine(true);
+        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        e.setFilters(new android.text.InputFilter[] {new android.text.InputFilter.LengthFilter(20)});
+        e.setText(Store.prefs(this).getString("name", ""));
+        FrameLayout f = new FrameLayout(this);
+        f.setPadding(px(32), px(16), px(32), 0);
+        f.addView(e);
+        new android.app.AlertDialog.Builder(this, p.light ? android.R.style.Theme_Material_Light_Dialog_Alert : android.R.style.Theme_Material_Dialog_Alert).setTitle("Your name").setView(f)
+            .setPositiveButton("Save", (d, i) -> { Store.prefs(this).edit().putString("name", e.getText().toString().trim()).apply(); openHello(); })
+            .setNegativeButton("Cancel", null).show();
     }
 
     /** A button of its own, shared with the phone where that can be connected. */
@@ -715,6 +828,9 @@ public class HomeActivity extends Activity {
         int limit = Store.prefs(this).getInt("limit", 0);
         double v = Logic.dist(DriveService.kmh), kmpl = fuelLog ? fuel.kmpl() : 0, since = 0;
         boolean over = limit > 0 && v > limit;
+        boolean warn = DriveService.speeding.shows(SystemClock.elapsedRealtime());
+        if (warn) set(calmSpeed, v < 0 ? "" : Math.round(v) + " " + Logic.speedUnit() + (over ? ", limit " + limit : ""));
+        if (warn != calmOn) { calmOn = warn; calm.setVisibility(warn ? View.VISIBLE : View.GONE); }
         String unit = v < 0 ? "no GPS signal" : over ? Logic.speedUnit() + ", limit " + limit : Logic.speedUnit();
         if (simple) {
             String clock = clock(), today = Math.round(Logic.dist(DriveService.log(this).since(now().toLocalDate().atStartOfDay(now().getZone()).toInstant().toEpochMilli()))) + " " + Logic.distUnit() + " today";
@@ -1276,12 +1392,14 @@ public class HomeActivity extends Activity {
             rebuild();
         });
         int limit = Store.prefs(this).getInt("limit", 0);
-        setting(list, "Speed warning", "The speed turns red above this", limit == 0 ? "Off" : limit + " " + Logic.speedUnit(), () -> {
+        setting(list, "Speed warning", "A red alert for one minute above this", limit == 0 ? "Off" : limit + " " + Logic.speedUnit(), () -> {
             int i = 0;
             while (i < LIMITS.length - 1 && LIMITS[i] != limit) i++;
             Store.prefs(this).edit().putInt("limit", LIMITS[(i + 1) % LIMITS.length]).apply();
             openSettings();
         });
+        boolean sound = Store.prefs(this).getBoolean("limit sound", true);
+        if (limit > 0) setting(list, "Warning sound", "Two beeps, also over Android Auto. Silent while muted", sound ? "On" : "Off", () -> { Store.prefs(this).edit().putBoolean("limit sound", !sound).apply(); openSettings(); });
         String maps = Apps.maps(this);
         setting(list, "Maps app", "Used by Map, Work, Home and nearby places", maps == null ? "Choose" : Apps.name(this, maps), () -> openPicker("Maps app", a -> {
             Store.prefs(this).edit().putString("maps", Apps.pkg(a.id)).apply();
@@ -1304,6 +1422,7 @@ public class HomeActivity extends Activity {
             setting(list, "All apps", "Hide the ones you don't use", "Open", this::openApps);
         }
         if (phoneApp) setting(list, "Android Auto", "Song names and directions from the phone", "How to", this::openPhoneHelp);
+        setting(list, "Welcome animation", "Your car and a greeting when the display starts", Store.prefs(this).getBoolean("hello", true) ? "On" : "Off", this::openHello);
         setting(list, "Welcome voice", "Plays once when the car starts", new String[] {"Off", "Spoken", "Your recording"}[Welcome.choice(this)], this::openVoice);
         setting(list, "About and privacy", "Version " + version(), "Open", this::openAbout);
         list.setMinimumHeight(px(settingY));

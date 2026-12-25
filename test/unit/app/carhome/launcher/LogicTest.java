@@ -224,6 +224,47 @@ public class LogicTest {
         }
     }
 
+    @Test public void warnsForAMinuteWhenTooFast() {
+        Logic.Speeding s = new Logic.Speeding();
+        long t = 1000;
+        for (int i = 0; i < 100; i++) assertFalse(s.update(t += 1000, 82, 80, 3)); // Hardly over.
+        assertFalse(s.update(t += 1000, 90, 80, 3)); // A single reading may be wrong.
+        assertFalse(s.update(t += 1000, 78, 80, 3));
+        assertFalse(s.update(t += 1000, 90, 80, 3));
+        assertFalse(s.update(t += 1000, 90, 80, 3));
+        assertFalse(s.shows(t));
+        assertTrue(s.update(t += 1000, 90, 80, 3));
+        assertTrue(s.shows(t) && s.shows(t + 59999));
+        assertFalse(s.shows(t + 60000));
+        long began = t;
+        while (t < began + 6 * 60000 - 1000) assertFalse(s.update(t += 1000, 95, 80, 3)); // Never slowed down: again five minutes after the end.
+        assertTrue(s.update(t += 1000, 95, 80, 3));
+        began = t;
+        assertFalse(s.update(t += 1000, 70, 80, 3));
+        assertTrue(s.shows(t)); // Slowing down does not end it.
+        while (t < began + 2 * 60000 - 1000) assertFalse(s.update(t += 1000, 95, 80, 3)); // Slowed down in between: a minute after the end.
+        assertTrue(s.update(t += 1000, 95, 80, 3));
+        s.dismiss(t);
+        assertFalse(s.shows(t));
+        assertFalse(s.update(t += 1000, 95, 80, 3));
+        s.update(t += 1000, -1, 80, 3); // No signal.
+        s = new Logic.Speeding();
+        for (int i = 0; i < 9; i++) assertFalse(s.update(t += 1000, 200, 0, 3)); // Switched off.
+        s.update(t += 1000, 200, 80, 3); s.update(t += 2000, 200, 80, 3);
+        assertTrue(s.shows(t));
+        s.update(t += 1000, 200, 0, 3);
+        assertFalse(s.shows(t));
+    }
+
+    @Test public void greetsByTheHour() {
+        assertEquals("Good evening", Logic.greeting(3));
+        assertEquals("Good morning", Logic.greeting(4));
+        assertEquals("Good morning", Logic.greeting(11));
+        assertEquals("Good afternoon", Logic.greeting(12));
+        assertEquals("Good evening", Logic.greeting(17));
+        assertEquals("Good evening", Logic.greeting(0));
+    }
+
     private static double bright(int c) {
         double r = 0;
         for (int i = 0; i < 3; i++) { double v = (c >> 16 - 8 * i & 255) / 255.0; r += new double[] {.2126, .7152, .0722}[i] * (v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4)); }
@@ -248,6 +289,10 @@ public class LogicTest {
                 reads(n + "too fast", 4.5, p.over, on);
             }
             reads(n + "phone", 4.5, p.onAccent, p.accent);
+            int middle = Palette.over(p.bg & 0xFFFFFF | 0x80000000, p.bgEnd); // Behind the greeting, whose words are large.
+            reads(n + "greeting", 7, p.ink, middle);
+            reads(n + "name", 3, p.accent, middle);
+            reads(n + "wish", 3, p.soft, middle);
             reads(n + "muted", 4.5, 0xFFFFFFFF, p.alert);
             reads(n + "alert", 4.5, p.warnInk, p.warn);
         }

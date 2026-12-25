@@ -11,7 +11,7 @@ A free, fast home screen for aftermarket Android car displays. It is under 1 MB 
 ![Car Home](docs/home.png)
 
 - Fuel left, consumption and monthly cost, with the optional Fuel Log app
-- Speed while driving, with an optional warning above a limit you choose
+- Speed while driving, with an optional warning above a limit you choose: a red alert for one minute and two beeps, also heard over Android Auto
 - One tap to your maps app, Work and Home
 - One music panel that controls whichever app is playing, and a big Mute button
 - With the optional apps Open Headunit and DiPlay: buttons for Android Auto and Apple CarPlay, and a simple layout with every app in one tile
@@ -19,7 +19,7 @@ A free, fast home screen for aftermarket Android car displays. It is under 1 MB 
 - Four buttons you can point at any app: hold one to change it
 - Your car's shape and colour, or your own picture
 - Six themes, each light by day and dark by night: Classic, Midnight, Mono, Sport, Sunset and Aurora
-- An optional welcome message when the car starts
+- A short welcome animation with your car and a greeting when the display starts, and an optional spoken message
 
 Car Home works by itself. If you also want fuel figures on it, install **[Fuel Log](https://github.com/mrtanmaypandey/fuel-log)**, a separate app. Without it, Car Home shows a clock and the distance you have driven.
 
