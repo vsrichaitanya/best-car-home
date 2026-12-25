@@ -506,16 +506,16 @@ public class HomeActivity extends Activity {
         for (Apps.App a : strip) shown.append(a.id).append(' ');
         if (shown.toString().equals(stripShown)) return;
         stripShown = shown.toString();
-        int w = grid.at[Logic.APPS][2], h = grid.at[Logic.APPS][3] - 56, rows = Math.max(2, h / 112), ch = h / rows;
+        int w = grid.at[Logic.APPS][2], h = grid.at[Logic.APPS][3] - 56, rows = Math.max(2, h / 150), ch = h / rows;
         // Part of the next column shows, so that it is plain that there is more.
         int cw = (int) (w / ((int) (w / 108f - .2f) + .2f));
         FrameLayout all = new FrameLayout(this);
         for (int n = 0; n < strip.size(); n++) {
             Apps.App a = strip.get(n);
-            int y = (ch - 74) / 2;
+            int y = (ch - 94) / 2;
             FrameLayout b = button(all, a.name, n / rows * cw, n % rows * ch, cw, ch, () -> open(a));
-            picture(icon(b, R.drawable.ic_apps, (cw - 46) / 2, y, 46, p.accent), a);
-            text(b, a.name, 1, y + 50, cw - 2, 24, 18, bold, p.ink, Gravity.CENTER);
+            picture(icon(b, R.drawable.ic_apps, (cw - 60) / 2, y, 60, p.accent), a);
+            text(b, a.name, 1, y + 69, cw - 2, 25, 18, bold, p.ink, Gravity.CENTER);
         }
         stripView.removeAllViews();
         stripView.addView(all);
@@ -598,7 +598,8 @@ public class HomeActivity extends Activity {
         // What is playing.
         w = grid.at[Logic.MUSIC][2];
         h = grid.at[Logic.MUSIC][3];
-        int side = Math.round(w * .3f), centre = w - 2 * side, bh = h - 96;
+        int side = simple ? w / 4 : Math.round(w * .3f), centre = simple ? side : w - 2 * side, bh = h - 96;
+        int big = simple ? 84 : 92;
         FrameLayout music = panel(Logic.MUSIC);
         FrameLayout now = button(music, "Open the music app", 0, 0, w, 96, this::openPlayer);
         song = text(now, "", 24, 14, w - 48, 36, 28, bold, p.ink, Gravity.START);
@@ -607,14 +608,28 @@ public class HomeActivity extends Activity {
         art.setScaleType(ImageView.ScaleType.FIT_CENTER);
         shownArt = null;
         prev = icon(button(music, "Previous song", 0, 96, side, bh, () -> key(KeyEvent.KEYCODE_MEDIA_PREVIOUS)), R.drawable.ic_prev, (side - 52) / 2, bh / 2 - 26, 52, p.accent);
-        play = icon(button(music, "Play or pause", side, 96, centre, bh, () -> key(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)), R.drawable.ic_play, (centre - 92) / 2, bh / 2 - 46, 92, p.accent);
+        play = icon(button(music, "Play or pause", side, 96, centre, bh, () -> key(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)), R.drawable.ic_play, (centre - big) / 2, (bh - big) / 2, big, p.accent);
         next = icon(button(music, "Next song", side + centre, 96, side, bh, () -> key(KeyEvent.KEYCODE_MEDIA_NEXT)), R.drawable.ic_next, (side - 52) / 2, bh / 2 - 26, 52, p.accent);
 
+        if (simple) buildMute(music, 3 * side, w - 3 * side, bh); else buildMute();
+        if (simple) buildStrip(); else buildButtons();
+
+        frame.removeAllViews();
+        frame.addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (!simple) gauge.driving(DriveService.trip.mode == Logic.Trip.DRIVE, false);
+        showCar();
+        showWeather();
+        showMedia();
+        showMute();
+        showPhone();
+    }
+
+    /** A button of its own, shared with the phone where that can be connected. */
+    private void buildMute() {
         int[] at = grid.at[Logic.MUTE];
-        w = at[2];
-        h = at[3];
-        boolean share = phoneApp && !simple;
-        if (!simple) phoneText = null;
+        int w = at[2], h = at[3];
+        boolean share = phoneApp;
+        phoneText = null;
         if (share) {
             // Mute shares its place with the phone.
             w = (w - 12) / 2;
@@ -629,17 +644,14 @@ public class HomeActivity extends Activity {
         FrameLayout m = button((ViewGroup) muteTile, "Mute", 0, 0, w, h, this::mute);
         muteIcon = share ? icon(m, R.drawable.ic_sound, (w - 46) / 2, (h - 78) / 2, 46, p.ink) : icon(m, R.drawable.ic_sound, w / 2 - 86, h / 2 - 30, 60, p.ink);
         muteText = share ? text(m, "", 2, (h - 78) / 2 + 51, w - 4, 26, 21, bold, p.ink, Gravity.CENTER) : text(m, "", w / 2 - 6, h / 2 - 25, w / 2, 50, 38, bold, p.ink, Gravity.START);
+    }
 
-        if (simple) buildStrip(); else buildButtons();
-
-        frame.removeAllViews();
-        frame.addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        if (!simple) gauge.driving(DriveService.trip.mode == Logic.Trip.DRIVE, false);
-        showCar();
-        showWeather();
-        showMedia();
-        showMute();
-        showPhone();
+    /** The last button of the music panel. It turns red while muted. */
+    private void buildMute(FrameLayout music, int x, int w, int h) {
+        int tile = w - 12, high = Math.min(h - 24, Math.round(tile * 1.4f));
+        muteTile = panel(music, x, 96 + (h - high) / 2, tile, high);
+        muteIcon = icon(button((ViewGroup) muteTile, "Mute", 0, 0, tile, high, this::mute), R.drawable.ic_sound, (tile - 56) / 2, (high - 56) / 2, 56, p.ink);
+        muteText = null;
     }
 
     private void buildButtons() {
@@ -887,9 +899,11 @@ public class HomeActivity extends Activity {
         if (root == null) return;
         int ink = muted ? Color.WHITE : p.ink;
         ((GradientDrawable) muteTile.getBackground()).setColor(muted ? p.alert : p.panel);
-        muteText.setTextColor(ink);
-        set(muteText, muted ? "Unmute" : "Mute");
-        ((View) muteText.getParent()).setContentDescription(muted ? "Unmute" : "Mute");
+        if (muteText != null) {
+            muteText.setTextColor(ink);
+            set(muteText, muted ? "Unmute" : "Mute");
+        }
+        ((View) muteIcon.getParent()).setContentDescription(muted ? "Unmute" : "Mute");
         muteIcon.setImageResource(muted ? R.drawable.ic_muted : R.drawable.ic_sound);
         tint(muteIcon, ink);
     }

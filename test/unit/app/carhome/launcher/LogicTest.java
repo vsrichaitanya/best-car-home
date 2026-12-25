@@ -208,10 +208,11 @@ public class LogicTest {
     }
 
     @Test public void simpleLayoutFitsEveryScreen() {
-        int[][] least = {{440, 330}, {396, 628}, {440, 112}, null, {356, 250}, {356, 112}, {356, 242}, null, {440, 157}};
+        int[][] least = {{440, 318}, {396, 628}, {440, 122}, null, {356, 250}, null, {356, 366}, null, {440, 163}};
         for (int w = 320; w <= 3840; w += 47) for (int h = 240; h <= 2400; h += 41) {
             Logic.Grid g = new Logic.Grid(w, h).as(true);
             assertNull(g.at[Logic.ROWS]);
+            assertNull(g.at[Logic.MUTE]);
             for (int i = 0; i < 9; i++) {
                 if (least[i] == null) continue;
                 int[] a = g.at[i]; String at = w + "x" + h + " panel " + i;

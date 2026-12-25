@@ -59,6 +59,7 @@ Used when Open Headunit or DiPlay is installed. **Settings**, **Layout** switche
 
 - **Time or speed**, with air quality and weather under it.
 - **Android Auto** and **Apple CarPlay**, side by side.
+- **Music**, with Mute as its last button. It turns red while muted.
 - **Map**, the full height of the screen. Without a phone it says "Connect to phone". With one, it shows the next turn, or else the road and area you are in. If location is off, it says so, and a tap opens the setting.
 - **All your apps** in one tile. Swipe left for more. Tap the words **Most used** to change to **Recent** or **A to Z**. To hide an app, open Settings, All apps, and hold it. Only apps opened from Car Home are counted.
 

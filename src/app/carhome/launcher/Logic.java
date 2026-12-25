@@ -86,7 +86,7 @@ final class Logic {
         /** The same screen the other way. */
         Grid as(boolean simple) { return new Grid(width, height, simple); }
 
-        /** Simple has the map in a column of its own, and buttons for the phone, and no lines that change with the drive. */
+        /** Simple has the map in a column of its own, buttons for the phone, and Mute inside the music panel, so that the others are taller. */
         Grid(int width, int height, boolean simple) {
             this.simple = simple;
             this.width = width;
@@ -122,13 +122,15 @@ final class Logic {
                 at[SHEET] = new int[] {m, m, a + g + b, h - 2 * m};
             }
             if (!simple) return;
-            int[] car = at[CAR], map = at[MAP], air = at[AIR];
-            int auto = Math.round(car[3] * .25f), end = car[1] + car[3];
+            int[] car = at[CAR], map = at[MAP], air = at[AIR], mute = at[MUTE];
+            int auto = Math.round(car[3] * .26f), end = car[1] + car[3];
+            air[3] += 10;
             at[AUTO] = new int[] {car[0], end - auto, car[2], auto};
             at[AIR] = new int[] {car[0], end - auto - g - air[3], car[2], air[3]};
             car[3] -= auto + air[3] + 2 * g;
             map[3] = end - map[1];
-            at[ROWS] = null;
+            if (tall) at[MUSIC][3] += g + mute[3]; else { at[APPS][1] = mute[1]; at[APPS][3] += g + mute[3]; }
+            at[ROWS] = at[MUTE] = null;
         }
     }
 
