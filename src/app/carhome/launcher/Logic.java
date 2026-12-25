@@ -67,20 +67,30 @@ final class Logic {
     static String hour(int h) { return h24 ? String.format(Locale.ROOT, "%02d:00", h) : (h % 12 == 0 ? 12 : h % 12) + (h < 12 ? " AM" : " PM"); }
 
     // ---- The layout: seven panels that fill any screen ----
-    static final int CAR = 0, MAP = 1, AIR = 2, ROWS = 3, MUSIC = 4, MUTE = 5, APPS = 6, SHEET = 7;
+    static final int CAR = 0, MAP = 1, AIR = 2, ROWS = 3, MUSIC = 4, MUTE = 5, APPS = 6, SHEET = 7, AUTO = 8;
 
     /**
      * Drawn for 1280x660 (or 912x1046 upright) and then enlarged or reduced as a whole to the largest size that fits.
      * Whatever is left over is shared between the panels, so there are no bars at the sides.
      */
     static final class Grid {
-        final boolean tall;
+        final boolean tall, simple;
+        private final int width, height;
         /** Real pixels for each layout unit. */
         final float scale;
         /** x, y, width and height of each panel, in layout units. */
-        final int[][] at = new int[8][];
+        final int[][] at = new int[9][];
 
-        Grid(int width, int height) {
+        Grid(int width, int height) { this(width, height, false); }
+
+        /** The same screen the other way. */
+        Grid as(boolean simple) { return new Grid(width, height, simple); }
+
+        /** Simple has a large map and a button for Android Auto, and no lines that change with the drive. */
+        Grid(int width, int height, boolean simple) {
+            this.simple = simple;
+            this.width = width;
+            this.height = height;
             float wide = Math.min(width / 1280f, height / 660f), up = Math.min(width / 912f, height / 1046f);
             tall = up > wide;
             scale = Math.max(.1f, tall ? up : wide);
@@ -111,6 +121,14 @@ final class Logic {
                 at[APPS] = new int[] {x3, y3, c, h3};
                 at[SHEET] = new int[] {m, m, a + g + b, h - 2 * m};
             }
+            if (!simple) return;
+            int[] car = at[CAR], map = at[MAP], air = at[AIR];
+            int auto = Math.round(car[3] * .385f), end = car[1] + car[3];
+            at[AUTO] = new int[] {car[0], end - auto, car[2], auto};
+            car[3] -= auto + g;
+            air[1] = end - air[3];
+            map[3] = air[1] - g - map[1];
+            at[ROWS] = null;
         }
     }
 

@@ -26,6 +26,8 @@ public class Preview {
         Phone.here = false;
         Phone.mode = Logic.Link.OFF;
         Phone.T = null;
+        Phone.shares = false;
+        Media.car = Media.named = false;
         Fuel.m = new HashMap<>();
         long now = System.currentTimeMillis();
         Object[] f = {"currency", "$", "as_of", now, "litres_left", 24.5, "litres_known", 1, "kmpl", 15.8, "month_fuel", 1280.0, "last_fill", now - 3 * 86400000L, "service_km_left", 2400.0,
@@ -106,8 +108,13 @@ public class Preview {
             for (String sheet : new String[] {"All apps", "Air quality", "Choose your car", "Work"}) { base(); shot(n + "-" + sheet.toLowerCase().replace(' ', '-'), z[0], z[1], sheet); }
             base(); Fuel.here = false; drive(94, 38.4); Context.P.m.put("limit", 90); Logic.units = Logic.METRIC; shot(n + "-driving", z[0], z[1]);
             base(); Context.P.m.remove("set up"); Media.on = false; Context.P.m.put("nogps", true); Weather.W = null; shot(n + "-first-start", z[0], z[1]);
-            base(); phone(Logic.Link.OFF, null); shot(n + "-phone", z[0], z[1]);
-            base(); phone(Logic.Link.ON, Logic.Turn.of(1240, 13, 0, 2, "Mahatma Gandhi Road", 118300, "12:42 PM")); drive(52, 7.9); shot(n + "-phone-route", z[0], z[1], "Mute");
+            base(); phone(Logic.Link.OFF, null); shot(n + "-simple", z[0], z[1]);
+            base(); phone(Logic.Link.ON, null); Media.car = true; shot(n + "-simple-new", z[0], z[1]);
+            base(); phone(Logic.Link.ON, Logic.Turn.of(1240, 13, 0, 2, "Mahatma Gandhi Road", 118300, "12:42 PM")); Media.car = Media.named = Phone.shares = true; drive(152, 107.9); Context.P.m.put("limit", 90); shot(n + "-simple-route", z[0], z[1]);
+            base(); phone(Logic.Link.FAILED, null); Context.P.m.put("light", true); shot(n + "-simple-light", z[0], z[1], "All apps", "Settings");
+            base(); Context.P.m.put("simple", true); shot(n + "-simple-no-app", z[0], z[1]);
+            base(); phone(Logic.Link.OFF, null); Context.P.m.put("simple", false); shot(n + "-phone", z[0], z[1]);
+            base(); Context.P.m.put("simple", false); phone(Logic.Link.ON, Logic.Turn.of(1240, 13, 0, 2, "Mahatma Gandhi Road", 118300, "12:42 PM")); drive(52, 7.9); shot(n + "-phone-route", z[0], z[1], "Mute");
             base(); phone(Logic.Link.FAILED, null); shot(n + "-phone-help", z[0], z[1], "All apps", "Settings", "Android Auto, How to");
             base(); shot(n + "-about", z[0], z[1], "All apps", "Settings", "About and privacy, Open");
             base(); shot(n + "-voice", z[0], z[1], "All apps", "Settings", "Welcome voice, Off");

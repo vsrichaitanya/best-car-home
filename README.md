@@ -53,11 +53,13 @@ Do this while parked. The [setup guide](https://carhome.bytanmay.com/setup) show
 
 ## Android Auto
 
-Car Home can't run Android Auto itself. **[Open Headunit](https://github.com/andreknieriem/open-headunit)**, a separate app by another developer, can. When it is installed, Car Home shows a phone button beside Mute:
+Car Home can't run Android Auto itself. **[Open Headunit](https://github.com/andreknieriem/open-headunit)**, a separate app by another developer, can. When it is installed, Car Home uses a **simple layout**: the time or your speed, a large Android Auto button, the next turn, and the song on your phone.
 
-- **Tap** to connect the phone, or to go back to Android Auto. **Hold** to disconnect.
+- **Tap Android Auto** to connect the phone, or to go back to it. **Hold** to disconnect.
+- The **song** and artist come from whatever plays on the phone, such as Spotify. Choosing another playlist is done in Android Auto.
 - **Mute** also pauses the phone's music, and starts it again afterwards.
 - The **Map** button opens Android Auto while the phone is connected. **Hold** it for the display's own maps app. It also shows the next turn, the road and the arrival time while the phone is navigating.
+- Prefer the car picture, fuel and parking? Choose **Full** under Settings, **Layout**. Android Auto then has a small button beside Mute.
 - **Work**, **Home**, **Fuel station** and **Parking** still open in the display's own maps app, because Android Auto can't be given a destination.
 
 To set it up, while parked:

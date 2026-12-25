@@ -193,4 +193,20 @@ public class LogicTest {
             }
         }
     }
+
+    @Test public void simpleLayoutFitsEveryScreen() {
+        int[][] least = {{440, 374}, {396, 500}, {396, 112}, null, {356, 250}, {356, 112}, {356, 242}, null, {440, 240}};
+        for (int w = 320; w <= 3840; w += 47) for (int h = 240; h <= 2400; h += 41) {
+            Logic.Grid g = new Logic.Grid(w, h).as(true);
+            assertNull(g.at[Logic.ROWS]);
+            for (int i = 0; i < 9; i++) {
+                if (least[i] == null) continue;
+                int[] a = g.at[i]; String at = w + "x" + h + " panel " + i;
+                assertTrue(at, a[0] >= 16 && a[1] >= 16 && (a[0] + a[2]) * g.scale <= w + 1 && (a[1] + a[3]) * g.scale <= h + 1);
+                assertTrue(at + " too small " + a[2] + "x" + a[3], a[2] >= least[i][0] - 1 && a[3] >= least[i][1] - 3);
+                for (int j = 0; j < i; j++) { if (least[j] == null) continue; int[] b = g.at[j]; assertFalse(at + " covers " + j, a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]); }
+            }
+            assertEquals(3, new Logic.Grid(w, h).at[Logic.ROWS].length - 1);
+        }
+    }
 }

@@ -45,6 +45,7 @@ final class Phone {
                 turn = Logic.Turn.of(i.getIntExtra("distance_meters", -1), i.getIntExtra("next_event_type", 0), i.getIntExtra("turn_side", 0), i.getIntExtra("turn_number", -1),
                     i.getStringExtra("road"), i.getIntExtra("total_distance_meters", -1), i.getStringExtra("estimated_arrival"));
                 heard = now;
+                if (turn != null && !shares(c)) Store.prefs(c).edit().putBoolean("turns", true).apply();
             }
             onChange.run();
         }
@@ -90,6 +91,9 @@ final class Phone {
         if (turn != null && now - heard > OLD) turn = null;
         return turn;
     }
+
+    /** Whether it has ever passed on a turn. Until then its setting for that is probably still off. */
+    static boolean shares(Context c) { return Store.prefs(c).getBoolean("turns", false); }
 
     boolean on() { return link.mode == Logic.Link.ON; }
 

@@ -105,7 +105,8 @@ final class Media {
             }
         }
         if (first == null && car != null && heard()) first = car;
-        return first != null ? remember(first) : paused;
+        // Nothing plays or was played: the phone, if there is one, is the likeliest to be wanted.
+        return first != null ? remember(first) : paused != null || !phone ? paused : car;
     }
 
     private MediaController remember(MediaController m) {
@@ -121,6 +122,23 @@ final class Media {
         CharSequence t = d.getText(MediaMetadata.METADATA_KEY_DISPLAY_TITLE);
         if (TextUtils.isEmpty(t)) t = d.getText(MediaMetadata.METADATA_KEY_TITLE);
         return TextUtils.isEmpty(t) ? null : t.toString();
+    }
+
+    static String artist(MediaController m) {
+        MediaMetadata d = m.getMetadata();
+        CharSequence t = d == null ? null : d.getText(MediaMetadata.METADATA_KEY_ARTIST);
+        return t == null ? "" : t.toString();
+    }
+
+    static android.graphics.Bitmap art(MediaController m) {
+        MediaMetadata d = m.getMetadata();
+        return d == null ? null : d.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
+    }
+
+    /** False while Open Headunit only says that a phone is there: naming the song has to be turned on in its settings. */
+    static boolean named(MediaController m) {
+        MediaMetadata d = m.getMetadata();
+        return d != null && (!TextUtils.isEmpty(d.getText(MediaMetadata.METADATA_KEY_ALBUM)) || d.getLong(MediaMetadata.METADATA_KEY_DURATION) > 0 || art(m) != null);
     }
 
     static boolean can(MediaController m, long action) { return m != null && m.getPlaybackState() != null && (m.getPlaybackState().getActions() & action) != 0; }
