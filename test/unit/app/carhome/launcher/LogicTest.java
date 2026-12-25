@@ -223,4 +223,36 @@ public class LogicTest {
             assertEquals(3, new Logic.Grid(w, h).at[Logic.ROWS].length - 1);
         }
     }
+
+    private static double bright(int c) {
+        double r = 0;
+        for (int i = 0; i < 3; i++) { double v = (c >> 16 - 8 * i & 255) / 255.0; r += new double[] {.2126, .7152, .0722}[i] * (v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4)); }
+        return r;
+    }
+
+    private static void reads(String what, double least, int a, int b) {
+        double x = bright(a), y = bright(b), c = (Math.max(x, y) + .05) / (Math.min(x, y) + .05);
+        assertTrue(what + " " + c, c >= least);
+    }
+
+    @Test public void everyThemeCanBeRead() {
+        for (int t = 0; t < Palette.NAME.length; t++) for (boolean day : new boolean[] {false, true}) {
+            Palette p = new Palette(t, day);
+            String n = Palette.NAME[t] + (day ? " day " : " night ");
+            assertEquals(n, 255, p.sheet >>> 24);
+            for (int on : new int[] {Palette.over(p.panel, p.bg), Palette.over(p.panel, p.bgEnd), p.sheet}) {
+                reads(n + "ink", 7, p.ink, on);
+                reads(n + "soft", 7, p.soft, on);
+                reads(n + "accent", 4.5, p.accent, on);
+                reads(n + "warn", 4.5, p.warn, on);
+                reads(n + "too fast", 4.5, p.over, on);
+            }
+            reads(n + "phone", 4.5, p.onAccent, p.accent);
+            reads(n + "muted", 4.5, 0xFFFFFFFF, p.alert);
+            reads(n + "alert", 4.5, p.warnInk, p.warn);
+        }
+        assertEquals(new Palette(0, false).ink, new Palette(99, false).ink);
+        assertEquals(0xFF804020, Palette.over(0xFF804020, 0xFFFFFFFF));
+        assertEquals(0xFF7F7F7F, Palette.over(0x80000000, 0xFFFFFFFF));
+    }
 }

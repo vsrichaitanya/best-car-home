@@ -317,6 +317,11 @@ public class HomeActivity extends Activity {
         return Store.prefs(this).getBoolean("light", day);
     }
 
+    private int theme() {
+        int t = Store.prefs(this).getInt("theme", 0);
+        return t < 0 || t >= Palette.NAME.length ? 0 : t;
+    }
+
     // ---- Building blocks ----
     private int px(float units) { return Math.round(units * grid.scale); }
 
@@ -334,7 +339,7 @@ public class HomeActivity extends Activity {
         FrameLayout f = new FrameLayout(this);
         GradientDrawable g = new GradientDrawable();
         g.setColor(p.panel);
-        g.setCornerRadius(px(14));
+        g.setCornerRadius(px(p.round));
         f.setBackground(g);
         f.setClipToOutline(true);
         return put(in, f, x, y, w, h);
@@ -444,7 +449,7 @@ public class HomeActivity extends Activity {
         phoneText = projection(0, "Android Auto", R.drawable.ic_auto, this::openPhone);
         ((View) phoneText.getParent()).setOnLongClickListener(v -> letGo());
         carText = projection(1, "Apple CarPlay", R.drawable.ic_carplay, this::openCarPlay);
-        put(auto, new View(this), w / 2 - 1, 20, 2, h - 40).setBackgroundColor(p.bg & 0x40FFFFFF);
+        put(auto, new View(this), w / 2 - 1, 20, 2, h - 40).setBackgroundColor(p.onAccent & 0x40FFFFFF);
     }
 
     /** Half of the phone tile. Returns the line that says how it is. */
@@ -453,9 +458,9 @@ public class HomeActivity extends Activity {
         float k = Math.max(1, Math.min(1.5f, Math.min(w / 220f, h / 157f)));
         int top = Math.round((h - 134 * k) / 2);
         FrameLayout b = button(auto, "", n * w, 0, w, h, tap);
-        icon(b, icon, Math.round((w - 60 * k) / 2), top, Math.round(60 * k), p.bg);
-        text(b, name, 4, top + Math.round(67 * k), w - 8, Math.round(36 * k), Math.round(29 * k), bold, p.bg, Gravity.CENTER);
-        return text(b, "", 4, top + Math.round(106 * k), w - 8, Math.round(28 * k), Math.round(21 * k), medium, p.bg, Gravity.CENTER);
+        icon(b, icon, Math.round((w - 60 * k) / 2), top, Math.round(60 * k), p.onAccent);
+        text(b, name, 4, top + Math.round(67 * k), w - 8, Math.round(36 * k), Math.round(29 * k), bold, p.onAccent, Gravity.CENTER);
+        return text(b, "", 4, top + Math.round(106 * k), w - 8, Math.round(28 * k), Math.round(21 * k), medium, p.onAccent, Gravity.CENTER);
     }
 
     /** Every app, two or more rows high. It scrolls to the left; the ones used most come first. */
@@ -527,12 +532,12 @@ public class HomeActivity extends Activity {
     private void build() {
         simple = simple();
         if (grid.simple != simple) grid = grid.as(simple);
-        p = new Palette(wantLight());
+        p = new Palette(theme(), wantLight());
         sheet = null;
         sheetName = null;
         root = new FrameLayout(this);
         root.setTag("");
-        root.setBackgroundColor(p.bg);
+        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {p.bg, p.bgEnd}));
         frame.setBackgroundColor(p.light ? Color.BLACK : p.bg);
 
         int w, h;
@@ -892,7 +897,7 @@ public class HomeActivity extends Activity {
     private void showMute() {
         if (root == null) return;
         int ink = muted ? Color.WHITE : p.ink;
-        ((GradientDrawable) muteTile.getBackground()).setColor(muted ? p.alert : p.panel);
+        ((GradientDrawable) muteTile.getBackground()).setColor(muted ? p.alert : muteText == null ? Color.TRANSPARENT : p.panel);
         if (muteText != null) {
             muteText.setTextColor(ink);
             set(muteText, muted ? "Unmute" : "Mute");
@@ -1193,6 +1198,7 @@ public class HomeActivity extends Activity {
         sheetName = name;
         int w = grid.at[Logic.SHEET][2];
         sheet = panel(Logic.SHEET);
+        ((GradientDrawable) sheet.getBackground()).setColor(p.sheet);
         sheet.setClickable(true);
         text(sheet, name, 32, 12, name.equals("All apps") ? 290 : w - 150, 72, 52, figures, p.ink, Gravity.START);
         icon(button(sheet, "Close", w - 100, 0, 100, 96, this::closeSheet), R.drawable.ic_close, 29, 27, 42, p.accent);
@@ -1260,6 +1266,7 @@ public class HomeActivity extends Activity {
         setting(list, "Location", "For speed, distance and local weather", located() ? "On" : "Allow", this::allowLocation);
         setting(list, "Song names", "Needs notification access. No notification is read", media.allowed ? "On" : "Allow", this::allowSongs);
         setting(list, "Home screen", "Open Car Home when the display starts", isHome ? "On" : "Choose", () -> { if (!go(new Intent(Settings.ACTION_HOME_SETTINGS)) && !go(new Intent(Settings.ACTION_SETTINGS))) say("Press the home button and choose Car Home"); });
+        setting(list, "Theme", "Colours for the day and the night", Palette.NAME[theme()], this::openThemes);
         int shape = Store.prefs(this).getInt("car shape", 0);
         setting(list, "Your car", "Shape and colour, or your own picture", shape < 0 ? "Your picture" : CarArt.COLOUR[Store.prefs(this).getInt("car colour", 1)] + " " + CarArt.SHAPE[shape].toLowerCase(Locale.ROOT).replace("suv", "SUV"), this::openCar);
         setting(list, "Units", "Fuel log itself always uses km and litres", Logic.UNITS[Logic.units], () -> {
@@ -1360,6 +1367,44 @@ public class HomeActivity extends Activity {
         text(b, "Use your own picture", 32, 40, w - 180, 40, 32, bold, p.ink, Gravity.START);
         text(b, own ? "In use now. Tap to change it" : "A picture with a clear background looks best", 32, 84, w - 180, 30, 23, medium, p.soft, Gravity.START);
         icon(b, R.drawable.ic_plus, w - 96, 49, 60, p.accent);
+    }
+
+    /** Each theme as a small home screen in its own colours, for the day or the night it is now. */
+    private void openThemes() {
+        int w = grid.at[Logic.SHEET][2], h = grid.at[Logic.SHEET][3] - 98, third = w / 3, half = h / 2, pw = Math.min(third - 48, Math.round((half - 90) * 1.6f)), ph = Math.round(pw / 1.6f);
+        FrameLayout s = openSheet("Theme");
+        for (int i = 0; i < Palette.NAME.length; i++) {
+            int n = i, y = (half - ph - 58) / 2;
+            Palette q = new Palette(i, p.light);
+            FrameLayout b = button(s, Palette.NAME[i] + (i == theme() ? ", in use" : ""), i % 3 * third, 98 + i / 3 * half, third, half, () -> {
+                Store.prefs(this).edit().putInt("theme", n).apply();
+                build();
+                fitTag();
+                openThemes();
+            });
+            GradientDrawable back = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {q.bg, q.bgEnd});
+            back.setCornerRadius(px(12));
+            back.setStroke(px(2), p.line);
+            FrameLayout f = put(b, new FrameLayout(this), (third - pw) / 2, y, pw, ph);
+            f.setBackground(back);
+            int g = 8, col = (pw - 4 * g) / 3, tall = ph - 2 * g, low = tall / 3;
+            tile(f, g, g, col, tall - low - g, q.panel, q.round);
+            tile(f, g, g + tall - low, col, low, q.accent, q.round);
+            tile(f, 2 * g + col, g, col, tall, q.panel, q.round);
+            tile(f, 3 * g + 2 * col, g, col, tall, q.panel, q.round);
+            icon(f, R.drawable.ic_maps, 2 * g + col + (col - 40) / 2, g + tall / 2 - 20, 40, q.accent);
+            put(f, new View(this), g + col / 5, g + (tall - low - g) / 2 - 5, col * 3 / 5, 10).setBackgroundColor(q.ink);
+            put(f, new View(this), 3 * g + 2 * col + col / 5, g + tall / 2 - 5, col * 3 / 5, 10).setBackgroundColor(q.soft);
+            text(b, Palette.NAME[i], 0, y + ph + 12, third, 34, 26, bold, i == theme() ? p.ink : p.soft, Gravity.CENTER);
+            if (i == theme()) mark(b, third / 2 - 40, y + ph + 50, 80);
+        }
+    }
+
+    private void tile(ViewGroup in, int x, int y, int w, int h, int colour, int round) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(colour);
+        g.setCornerRadius(px(round / 3f));
+        put(in, new View(this), x, y, w, h).setBackground(g);
     }
 
     private void mark(ViewGroup in, int x, int y, int w) {

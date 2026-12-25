@@ -18,7 +18,7 @@ A free, fast home screen for aftermarket Android car displays. It is under 1 MB 
 - Air quality and weather, with alerts for fog, rain, snow, ice and storms
 - Four buttons you can point at any app: hold one to change it
 - Your car's shape and colour, or your own picture
-- Light by day and dark by night
+- Six themes, each light by day and dark by night: Classic, Midnight, Mono, Sport, Sunset and Aurora
 - An optional welcome message when the car starts
 
 Car Home works by itself. If you also want fuel figures on it, install **[Fuel Log](https://github.com/mrtanmaypandey/fuel-log)**, a separate app. Without it, Car Home shows a clock and the distance you have driven.
@@ -64,6 +64,12 @@ Used when Open Headunit or DiPlay is installed. **Settings**, **Layout** switche
 - **All your apps** in one tile. Swipe left for more. The ones you use most come first; Settings, **Order of apps** changes that to Recent or A to Z. To hide an app, open Settings, All apps, and hold it. Only apps opened from Car Home are counted.
 
 The place on the map comes from the display's own location, because neither app passes on the phone's. Its name needs internet and the display's place service; without them you see the coordinates.
+
+## Themes
+
+Choose one under **Settings**, **Theme**. It applies to both layouts, and each has colours for the day and for the night. Warnings stay red.
+
+![Themes](docs/themes.png)
 
 ## Android Auto
 

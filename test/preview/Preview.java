@@ -128,12 +128,24 @@ public class Preview {
             base(); phone(Logic.Link.OFF, null); Context.P.m.put("simple", false); shot(n + "-phone", z[0], z[1]);
             base(); Context.P.m.put("simple", false); phone(Logic.Link.ON, Logic.Turn.of(1240, 13, 0, 2, "Mahatma Gandhi Road", 118300, "12:42 PM")); drive(52, 7.9); shot(n + "-phone-route", z[0], z[1], "Mute");
             base(); phone(Logic.Link.FAILED, null); shot(n + "-phone-help", z[0], z[1], "Settings", "Android Auto, How to");
+            base(); shot(n + "-theme", z[0], z[1], "All apps", "Settings", "Theme, Classic", "Sunset");
             base(); shot(n + "-about", z[0], z[1], "All apps", "Settings", "About and privacy, Open");
             base(); shot(n + "-voice", z[0], z[1], "All apps", "Settings", "Welcome voice, Off");
+        }
+        for (int t = part; t < Palette.NAME.length; t += parts) for (boolean day : new boolean[] {false, true}) {
+            String n = Palette.NAME[t].toLowerCase() + (day ? "-day" : "-night");
+            theme(t, day); phone(Logic.Link.ON, null); fix(); Media.car = Media.named = Phone.shares = true; shot(n, 1280, 660);
+            theme(t, day); phone(Logic.Link.OFF, null); weather(-3, 73, 5000, 250, false); shot(n + "-muted", 768, 964, "Mute");
+            theme(t, day); phone(Logic.Link.OFF, null); shot(n + "-settings", 1024, 600, "Settings");
+            theme(t, day); phone(Logic.Link.OFF, null); shot(n + "-themes", 1280, 660, "Settings", "Theme, ");
+            theme(t, day); shot(n + "-full", 1280, 660);
+            theme(t, day); drive(152, 38.4); Context.P.m.put("limit", 90); shot(n + "-full-driving", 1280, 660, "Mute");
         }
         if (part == 0) looks();
         System.exit(bad ? 1 : 0);
     }
+
+    static void theme(int t, boolean day) { base(); Context.P.m.put("theme", t); Context.P.m.put("light", day); }
 
     /** Turning the display while the app runs must give the same picture as starting it that way. */
     static void turned() throws Exception {
