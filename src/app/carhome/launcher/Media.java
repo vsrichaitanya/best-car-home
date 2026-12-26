@@ -28,6 +28,8 @@ final class Media {
     /** Whether the phone's music plays, as far as is known, and when it was last told to play or pause. */
     private boolean plays, sounded;
     private long told = -EVENT, seen = -1;
+    /** The song's own position tells for certain, on phones that send it: when it last moved on, and how often it does. */
+    private long stamp = -1, place, moved = -1, gap = 1000, since;
     /** How long the phone may take to say what it did, and how long its sound may take to follow. */
     private static final long EVENT = 1500, SOUND = 5000;
 
@@ -41,6 +43,7 @@ final class Media {
         try {
             if (!listening) m.addOnActiveSessionsChangedListener(changed, me);
             listening = allowed = true;
+            since = SystemClock.elapsedRealtime();
             watch(m.getActiveSessions(me));
         } catch (SecurityException e) {
             allowed = false;
@@ -180,9 +183,10 @@ final class Media {
      */
     private boolean plays() {
         long now = SystemClock.elapsedRealtime();
-        if (now < told + EVENT) return plays;
         MediaController car = car();
         PlaybackState s = car == null ? null : car.getPlaybackState();
+        follow(s);
+        if (now < told + EVENT || now < DriveService.beeps) return plays;
         int says = s == null ? PlaybackState.STATE_NONE : s.getState();
         boolean sound = sound();
         if (sound && !sounded && now > told + SOUND) {
@@ -202,6 +206,49 @@ final class Media {
         return plays;
     }
 
+    private void follow(PlaybackState s) {
+        long at = s == null ? -1 : s.getLastPositionUpdateTime();
+        if (at == stamp) return;
+        if (at < 0) { stamp = -1; return; }
+        long now = s.getPosition(), on = now - place, after = at - stamp;
+        if (stamp >= 0 && on > 0 && after <= 15000 && on < after + 3000) { moved = at; gap = after; }
+        stamp = at;
+        place = now;
+    }
+
+    private long window() { return Math.max(3000, 2 * gap + 1000); }
+
+    /** True, false, or null when the position can't tell: this phone doesn't send it, or not since the last change. */
+    private Boolean moves() {
+        plays();
+        long now = SystemClock.elapsedRealtime();
+        return moved < 0 || car() == null || now < Math.max(since, told) + window() ? null : (Boolean) (now < moved + window());
+    }
+
+    /** Whether the phone's song certainly still moves on, some time after a key that should have paused it. */
+    boolean goesOn() {
+        plays();
+        return moved > told + 2500 && SystemClock.elapsedRealtime() < moved + gap + 1000;
+    }
+
+    boolean playsOn() { Boolean m = moves(); return m != null ? m : heard(); }
+
+    /** Whether Mute has to pause the phone. Its state may be wrong, so without a position to go by any sound counts. */
+    boolean loud() {
+        if (local()) return heard();
+        Boolean m = moves();
+        return m != null ? m : heard() || sound();
+    }
+
+    /** True if a player on the display itself is on. Bluetooth only passes on what the phone plays. */
+    boolean local() {
+        for (MediaController m : watched) if (!isPhone(m) && !m.getPackageName().equals("com.android.bluetooth") && playing(m)) return true;
+        return false;
+    }
+
+    /** Presses that key for Mute. What is thought of the phone turns around with it, right or wrong. */
+    void flip() { toggle(!plays()); }
+
     /** Plays or pauses the phone's music with the one key that does both, as a steering wheel does, so no state is needed. */
     void toggle(boolean play) {
         plays = play;
@@ -216,7 +263,10 @@ final class Media {
         // Open Headunit tells two presses apart by their time.
         long t = SystemClock.uptimeMillis();
         KeyEvent down = new KeyEvent(t, t, KeyEvent.ACTION_DOWN, key, 0), up = new KeyEvent(t, t, KeyEvent.ACTION_UP, key, 0);
-        for (MediaController m : watched) {
+        // Behind another app nothing is watched, but the steering wheel still works.
+        List<MediaController> all = watched;
+        if (!listening && allowed) try { all = c.getSystemService(MediaSessionManager.class).getActiveSessions(new ComponentName(c, MediaAccess.class)); } catch (SecurityException e) { /* No longer allowed. */ }
+        for (MediaController m : all) {
             if (!isPhone(m)) continue;
             m.dispatchMediaButtonEvent(down);
             m.dispatchMediaButtonEvent(up);

@@ -2,8 +2,11 @@ package app.carhome.launcher;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.BroadcastReceiver;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
@@ -78,6 +81,8 @@ public class HomeActivity extends Activity {
     private List<Apps.App> strip;
     private String stripOf, stripShown;
     private HorizontalScrollView stripView;
+    /** An app was just hidden: the others close the gap, and the tile stays where it was swiped to. */
+    private boolean stay;
     /** Where the car is, in words, and the position those words are for. */
     private String[] where;
     private Location whereAt;
@@ -98,13 +103,12 @@ public class HomeActivity extends Activity {
     private boolean fuelLog, phoneApp, carApp, simple;
     /** Mute paused the phone's music, so it has to start it again. */
     private boolean phoneHeld;
+    /** Mute has asked the other players for quiet, or it came from the steering wheel. */
+    private boolean focused, wheel;
+    /** The phone was thought to be paused when Mute heard it, so a second key would only confuse matters. */
+    private boolean unsure;
     private boolean visible, fetching, reading, muted, showHidden;
-    private long nextWeather, fuelRead, asked, slept;
-    /** The greeting over the whole screen, while it shows. */
-    private FrameLayout hello;
-    /** In it, when it is the film. That fits itself to any size. */
-    private Film film;
-    private final Runnable helloEnds = this::endHello;
+    private long nextWeather, fuelRead, asked;
     /** The warning in place of the speed or the time. */
     private FrameLayout calm;
     private TextView calmSpeed;
@@ -136,10 +140,12 @@ public class HomeActivity extends Activity {
         });
         frame.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> main.post(this::fit));
         setContentView(frame);
-        if (Store.prefs(this).getBoolean("muted", false)) volume(false); // The power went while muted.
+        if (Store.prefs(this).getBoolean("muted", false)) volume(true); // The power went while muted.
         Store.prefs(this).edit().putBoolean("muted", false).apply();
+        IntentFilter f = new IntentFilter("android.media.STREAM_MUTE_CHANGED_ACTION");
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(wheelMute, f, Context.RECEIVER_NOT_EXPORTED); else registerReceiver(wheelMute, f);
         Welcome.maybe(getApplicationContext());
-        slept = SystemClock.elapsedRealtime() - SystemClock.uptimeMillis();
+        new File(getFilesDir(), "opening.jpg").delete(); // From a version that had a welcome animation.
     }
 
     /** Lays the screen out again if the room for it changed: first start, turned, or split screen. */
@@ -147,13 +153,10 @@ public class HomeActivity extends Activity {
         int w = frame.getWidth() - frame.getPaddingLeft() - frame.getPaddingRight(), h = frame.getHeight() - frame.getPaddingTop() - frame.getPaddingBottom();
         if (w <= 0 || h <= 0 || root != null && root.getTag().equals(w + "x" + h)) return;
         String open = sheetName;
-        boolean ready = Store.prefs(this).getBoolean("set up", false), greet = hello != null || root == null && ready && greets() && Welcome.first(this);
-        boolean playing = film != null;
-        if (!playing) dropHello();
+        boolean ready = Store.prefs(this).getBoolean("set up", false);
         grid = new Logic.Grid(w, h, simple());
         build();
         root.setTag(w + "x" + h);
-        if (greet && !playing) hello();
         if (!ready) openSettings();
         else if ("All apps".equals(open)) openApps();
         else if ("Settings".equals(open)) openSettings();
@@ -181,10 +184,6 @@ public class HomeActivity extends Activity {
             if (differs) { build(); fitTag(); }
             if (settings) openSettings();
         }
-        // Many displays only sleep while the car is off, and never start again.
-        long asleep = SystemClock.elapsedRealtime() - SystemClock.uptimeMillis();
-        if (root != null && asleep - slept > 10 * 60000 && greets()) hello();
-        slept = asleep;
         if (root != null && simple) loadStrip();
         if (fuelLog && SystemClock.elapsedRealtime() > fuelRead) readFuel();
         if (!fuelLog) DriveService.log(this).forgetBefore(Store.now() - 40 * 86400000L);
@@ -203,8 +202,8 @@ public class HomeActivity extends Activity {
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); closeSheet(); }
 
     @Override protected void onDestroy() {
-        if (muted) muted(false);
-        if (film != null) film.stop();
+        if (muted && !wheel) muted(false);
+        unregisterReceiver(wheelMute);
         phone.stop();
         getSystemService(AudioManager.class).abandonAudioFocus(focus);
         background.shutdown();
@@ -223,7 +222,7 @@ public class HomeActivity extends Activity {
 
     private boolean located() { return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED; }
 
-    @Override public void onBackPressed() { if (hello != null) endHello(); else closeSheet(); }
+    @Override public void onBackPressed() { closeSheet(); }
 
     private final Runnable everySecond = new Runnable() {
         @Override public void run() {
@@ -532,12 +531,14 @@ public class HomeActivity extends Activity {
             Apps.App a = strip.get(n);
             int y = (ch - 94) / 2;
             FrameLayout b = button(all, a.name, n / rows * cw, n % rows * ch, cw, ch, () -> open(a));
+            b.setOnLongClickListener(v -> { hide(a); return true; });
             picture(icon(b, R.drawable.ic_apps, (cw - 60) / 2, y, 60, p.accent), a);
             text(b, a.name, 1, y + 69, cw - 2, 25, 18, bold, p.ink, Gravity.CENTER);
         }
         stripView.removeAllViews();
         stripView.addView(all);
-        stripView.scrollTo(0, 0);
+        if (!stay) stripView.scrollTo(0, 0);
+        stay = false;
     }
 
     private static void picture(ImageView i, Apps.App a) {
@@ -635,7 +636,6 @@ public class HomeActivity extends Activity {
 
         frame.removeAllViews();
         frame.addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        if (hello != null) frame.addView(hello);
         if (!simple) gauge.driving(DriveService.trip.mode == Logic.Trip.DRIVE, false);
         showCar();
         showWeather();
@@ -656,114 +656,6 @@ public class HomeActivity extends Activity {
         calmSpeed = text(b, "", 8, top + 216, w - 16, 40, 30, medium, Color.WHITE, Gravity.CENTER);
         calm.setVisibility(View.GONE);
         calmOn = false;
-    }
-
-    // ---- The greeting when the display starts ----
-    /** Never while driving: Android may restart the home screen on the way. */
-    private boolean greets() { return Store.prefs(this).getBoolean("hello", true) && DriveService.trip.mode != Logic.Trip.DRIVE; }
-
-    private void hello() {
-        dropHello();
-        if (!Store.prefs(this).getBoolean("hello film", true)) { drawnHello(); return; }
-        String name = Store.prefs(this).getString("name", ""), words = Store.clockSet(this) ? Logic.greeting(now().getHour()) : "Welcome";
-        FrameLayout f = new FrameLayout(this);
-        f.setBackgroundColor(Color.BLACK);
-        f.setContentDescription("Welcome. Tap to skip");
-        f.setOnClickListener(v -> endHello());
-        film = new Film(this, words, name, "Have a safe drive", figures, medium, lasts -> {
-            main.removeCallbacks(helloEnds);
-            main.postDelayed(helloEnds, lasts);
-        }, () -> { dropHello(); drawnHello(); });
-        f.addView(film, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        hello = f;
-        frame.addView(f, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        main.postDelayed(helloEnds, 6000); // Unless it starts by then.
-    }
-
-    /** The driver's car rolls in under a few words. Only finished pictures move, which is light work for a slow display. */
-    private void drawnHello() {
-        float k = grid.scale;
-        int w = (int) ((frame.getWidth() - frame.getPaddingLeft() - frame.getPaddingRight()) / k), h = (int) ((frame.getHeight() - frame.getPaddingTop() - frame.getPaddingBottom()) / k);
-        String name = Store.prefs(this).getString("name", "");
-        int more = name.isEmpty() ? 0 : 88, top = (h - 456 - more) / 2, road = top + 440 + more;
-        FrameLayout f = new FrameLayout(this);
-        f.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {p.bg, p.bgEnd}));
-        FrameLayout b = button(f, "Welcome. Tap to skip", 0, 0, w, h, this::endHello);
-        TextView words = text(b, Store.clockSet(this) ? Logic.greeting(now().getHour()) : "Welcome", 32, top, w - 64, 104, 88, figures, p.ink, Gravity.CENTER);
-        TextView who = text(b, name, 32, top + 104, w - 64, 88, 68, bold, p.accent, Gravity.CENTER);
-        TextView wish = text(b, "Have a safe drive", 32, top + 112 + more, w - 64, 40, 32, medium, p.soft, Gravity.CENTER);
-        View line = put(b, new View(this), w / 2 - 330, road, 660, 4);
-        line.setBackgroundColor(p.accent);
-        CarArt art = CarArt.chosen(this);
-        float size = 1.9f * k;
-        View car = put(b, new View(this) {
-            @Override protected void onDraw(android.graphics.Canvas c) { c.scale(size, size); art.draw(c, 0, 0, 255); }
-        }, w / 2 - 224, road - 222, 449, 236);
-        hello = f;
-        frame.addView(f, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        car.setTranslationX(px(w / 2f + 240));
-        car.animate().translationX(0).setDuration(1500).setInterpolator(new PathInterpolator(.1f, .7f, .2f, 1)).withLayer();
-        rise(line, 0);
-        rise(words, 400);
-        rise(who, 700);
-        rise(wish, 1100);
-        main.postDelayed(helloEnds, 3600);
-    }
-
-    private void rise(View v, long after) {
-        v.setAlpha(0);
-        v.setTranslationY(px(24));
-        v.animate().alpha(1).translationY(0).setStartDelay(after).setDuration(600).setInterpolator(new PathInterpolator(.3f, .7f, .25f, 1)).withLayer();
-    }
-
-    private void endHello() {
-        if (hello == null) return;
-        FrameLayout f = hello;
-        hello = null;
-        if (film != null) film.stop();
-        film = null;
-        main.removeCallbacks(helloEnds);
-        f.setClickable(false);
-        f.animate().alpha(0).setDuration(400).withLayer().withEndAction(() -> { if (f.getParent() != null) ((ViewGroup) f.getParent()).removeView(f); });
-    }
-
-    /** At once, to draw it again in another size. */
-    private void dropHello() {
-        if (hello == null) return;
-        frame.removeView(hello);
-        hello = null;
-        if (film != null) film.stop();
-        film = null;
-        main.removeCallbacks(helloEnds);
-    }
-
-    private void openHello() {
-        FrameLayout s = openSheet("Welcome animation"), list = new FrameLayout(this);
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(list);
-        boolean on = Store.prefs(this).getBoolean("hello", true), film = Store.prefs(this).getBoolean("hello film", true);
-        String name = Store.prefs(this).getString("name", "");
-        settingY = 0;
-        setting(list, "Show when the car starts", "About " + (film ? Math.round(Logic.Reel.END / 1000f) : 4) + " seconds. A tap skips it", on ? "On" : "Off", () -> { Store.prefs(this).edit().putBoolean("hello", !on).apply(); openHello(); });
-        setting(list, "Style", film ? "The car switches on and drives out of the screen" : "Your own car rolls in", film ? "Film" : "Drawing", () -> { Store.prefs(this).edit().putBoolean("hello film", !film).apply(); openHello(); });
-        setting(list, "Your name", "Shown with the greeting", name.isEmpty() ? "Add" : name, this::askName);
-        setting(list, "Try it", "See it now", "Play", this::hello);
-        list.setMinimumHeight(px(settingY));
-        put(s, scroll, 0, 98, grid.at[Logic.SHEET][2], grid.at[Logic.SHEET][3] - 98);
-    }
-
-    private void askName() {
-        android.widget.EditText e = new android.widget.EditText(this);
-        e.setSingleLine(true);
-        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS);
-        e.setFilters(new android.text.InputFilter[] {new android.text.InputFilter.LengthFilter(20)});
-        e.setText(Store.prefs(this).getString("name", ""));
-        FrameLayout f = new FrameLayout(this);
-        f.setPadding(px(32), px(16), px(32), 0);
-        f.addView(e);
-        new android.app.AlertDialog.Builder(this, p.light ? android.R.style.Theme_Material_Light_Dialog_Alert : android.R.style.Theme_Material_Dialog_Alert).setTitle("Your name").setView(f)
-            .setPositiveButton("Save", (d, i) -> { Store.prefs(this).edit().putString("name", e.getText().toString().trim()).apply(); openHello(); })
-            .setNegativeButton("Cancel", null).show();
     }
 
     /** A button of its own, shared with the phone where that can be connected. */
@@ -855,7 +747,6 @@ public class HomeActivity extends Activity {
         if (root == null) return;
         Logic.Trip t = DriveService.trip;
         boolean drive = t.mode == Logic.Trip.DRIVE;
-        if (drive) endHello();
         int limit = Store.prefs(this).getInt("limit", 0);
         double v = Logic.dist(DriveService.kmh), kmpl = fuelLog ? fuel.kmpl() : 0, since = 0;
         boolean over = limit > 0 && v > limit;
@@ -1003,6 +894,7 @@ public class HomeActivity extends Activity {
 
     private void showMedia() {
         if (root == null) return;
+        if (muted && !focused && !wheel && media.local()) { muted(false); return; } // Another player was started on purpose.
         MediaController m = media.allowed ? media.current() : null;
         boolean on = m != null ? media.on(m) : !media.allowed && (media.phone ? media.heard() : media.sound());
         if (!media.allowed) {
@@ -1015,11 +907,11 @@ public class HomeActivity extends Activity {
             boolean named = Media.named(m);
             String by = named ? Media.artist(m) : "";
             set(song, named && Media.title(m) != null ? Media.title(m) : "Phone music");
-            set(songState, !named ? "Tap to show song names" : (muted ? "Muted, " : on ? "" : "Paused, ") + (by.isEmpty() ? "on the phone" : by));
+            set(songState, !named ? "Tap to show song names" : by.isEmpty() ? "On the phone" : by);
         } else {
             String title = Media.title(m), app = Apps.name(this, m.getPackageName());
             set(song, title == null ? app : title);
-            set(songState, (muted ? "Muted in " : on ? "Playing in " : "Paused in ") + app);
+            set(songState, title == null ? "" : app);
         }
         android.graphics.Bitmap cover = Media.isPhone(m) && Media.named(m) ? Media.art(m) : null;
         if (cover != shownArt) {
@@ -1032,7 +924,8 @@ public class HomeActivity extends Activity {
                 v.requestLayout();
             }
         }
-        int icon = on && !muted ? R.drawable.ic_pause : R.drawable.ic_play;
+        // The picture says how things are, as the driver asked: bars while it is paused. With nothing to pause, the arrow.
+        int icon = on && !muted || m == null && !media.phone ? R.drawable.ic_play : R.drawable.ic_pause;
         if (!Integer.valueOf(icon).equals(play.getTag())) {
             play.setImageResource(icon);
             play.setTag(icon);
@@ -1221,37 +1114,73 @@ public class HomeActivity extends Activity {
     }
 
     /**
-     * Mute holds audio focus: players pause, then resume when it is released. Many car displays refuse volume changes
-     * from added apps, so this works where a volume mute would not. The volume is muted too, where that is allowed.
+     * Players on the display pause while Mute holds audio focus, and resume when it is released. Many car displays refuse
+     * volume changes from added apps, so this works where a volume mute would not. The volume is muted too, where allowed.
+     *
+     * Android Auto needs a key instead, and only that. Taking the focus from it makes some displays pause the phone by
+     * Bluetooth, so that the key would start it again, and can leave its sound without the car's speakers.
      */
     private final AudioManager.OnAudioFocusChangeListener focus = change -> {
         // Something else was started on purpose, so we are no longer muting. Short prompts give focus back by themselves.
-        if (change == AudioManager.AUDIOFOCUS_LOSS) muted(false);
+        if (change == AudioManager.AUDIOFOCUS_LOSS) { focused = false; muted(false); }
     };
 
     private void mute() {
         AudioManager am = getSystemService(AudioManager.class);
         if (muted) {
-            boolean resume = phoneHeld && !media.heard();
-            am.abandonAudioFocus(focus);
+            boolean resume = phoneHeld && !media.goesOn();
+            if (focused) am.abandonAudioFocus(focus);
+            focused = false;
             muted(false);
-            if (resume) media.toggle(true);
+            if (resume) media.flip();
             showMedia();
             return;
         }
-        // Android Auto plays on when another app asks for quiet, so the phone is paused as well.
-        boolean heard = phoneApp && media.heard();
-        muted(am.requestAudioFocus(focus, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED || heard);
-        if (heard) holdPhone();
-        // It may play without having said so, or together with another app. This key can't start it by mistake.
-        else if (phoneApp && phone.on() && media.sound()) media.pausePhone();
+        boolean car = phoneApp && (phone.on() || media.heard()), loud = car && media.loud();
+        if (!car || media.local()) {
+            focused = am.requestAudioFocus(focus, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+            if (!focused && !loud) return;
+        }
+        muted(true);
+        if (loud) holdPhone();
+        // Together with another app it may play without having said so. This key can't start it by mistake.
+        else if (car && media.sound()) media.pausePhone();
     }
 
     private void holdPhone() {
-        media.toggle(false);
         phoneHeld = true;
+        unsure = !media.heard();
+        media.flip();
         showMedia();
-        main.postDelayed(() -> { if (muted && phoneHeld && media.heard()) media.pausePhone(); }, 6000);
+        main.removeCallbacks(still);
+        main.postDelayed(still, 5000);
+    }
+
+    /** The key may have been lost, or have started what was already paused. */
+    private final Runnable still = () -> {
+        if (!muted || !phoneHeld) return;
+        if (media.goesOn()) media.flip(); else if (!unsure && media.heard()) media.pausePhone();
+    };
+
+    /** The mute button on the steering wheel, on displays that let Android do the muting. The Mute button here follows it. */
+    private final BroadcastReceiver wheelMute = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            if (i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1) != AudioManager.STREAM_MUSIC) return;
+            boolean now = getSystemService(AudioManager.class).isStreamMute(AudioManager.STREAM_MUSIC);
+            if (now == muted) return; // Our own doing.
+            if (!now) { mute(); return; }
+            wheel = muted = true;
+            phoneHeld = false;
+            showMute();
+            if (visible && phoneApp && phone.on() && !media.local() && media.playsOn()) holdPhone(); else showMedia();
+        }
+    };
+
+    /** On other displays that button arrives here as a key. */
+    @Override public boolean onKeyDown(int code, KeyEvent e) {
+        if (code != KeyEvent.KEYCODE_VOLUME_MUTE && code != KeyEvent.KEYCODE_MUTE) return super.onKeyDown(code, e);
+        if (e.getRepeatCount() == 0) mute();
+        return true;
     }
 
     private void volume(boolean on) {
@@ -1262,7 +1191,7 @@ public class HomeActivity extends Activity {
 
     private void muted(boolean on) {
         muted = on;
-        phoneHeld = false;
+        phoneHeld = wheel = false;
         volume(!on);
         Store.prefs(this).edit().putBoolean("muted", on).apply();
         showMute();
@@ -1450,10 +1379,11 @@ public class HomeActivity extends Activity {
                 showStrip();
                 openSettings();
             });
-            setting(list, "All apps", "Hide the ones you don't use", "Open", this::openApps);
+            setting(list, "All apps", "Hold one to hide it", "Open", this::openApps);
         }
+        int away = Apps.hidden(this).size();
+        setting(list, "Hide apps", away == 0 ? "Hold any app to hide it" : "Tap to bring apps back", away == 0 ? "None hidden" : away + " hidden", this::openHidden);
         if (phoneApp) setting(list, "Android Auto", "Song names and directions from the phone", "How to", this::openPhoneHelp);
-        setting(list, "Welcome animation", "A greeting when the display starts", Store.prefs(this).getBoolean("hello", true) ? "On" : "Off", this::openHello);
         setting(list, "Welcome voice", "Plays once when the car starts", new String[] {"Off", "Spoken", "Your recording"}[Welcome.choice(this)], this::openVoice);
         setting(list, "About and privacy", "Version " + version(), "Open", this::openAbout);
         list.setMinimumHeight(px(settingY));
@@ -1675,13 +1605,38 @@ public class HomeActivity extends Activity {
     /** Asked for each time, so new installs appear by themselves. Hold an app to hide it or bring it back. */
     private void loadApps(FrameLayout s) {
         load(s, showHidden, a -> { closeSheet(); open(a); }, a -> {
-            Set<String> hidden = Apps.hidden(this);
-            boolean hide = hidden.add(a.id);
-            if (!hide) hidden.remove(a.id);
-            Store.prefs(this).edit().putStringSet("hidden", hidden).apply();
-            say(a.name + (hide ? " hidden. Find it under Show hidden" : " is back"));
+            hide(a);
             loadApps(s);
-            if (simple) loadStrip();
+        });
+    }
+
+    /** Hides an app, or brings it back. */
+    private void hide(Apps.App a) {
+        Set<String> hidden = Apps.hidden(this);
+        boolean hide = hidden.add(a.id);
+        if (!hide) hidden.remove(a.id);
+        Store.prefs(this).edit().putStringSet("hidden", hidden).apply();
+        say(a.name + (hide ? " hidden. Settings, Hide apps brings it back" : " is back"));
+        stay = hide;
+        if (simple) loadStrip();
+    }
+
+    /** The hidden apps. A tap brings one back. */
+    private void openHidden() { loadHidden(openSheet("Hidden apps")); }
+
+    private void loadHidden(FrameLayout s) {
+        background.execute(() -> {
+            // An app that was removed from the display can't come back, so it is no longer counted either.
+            List<Apps.App> list = Apps.list(getApplicationContext(), true);
+            list.removeIf(a -> !a.hidden);
+            Set<String> left = new java.util.HashSet<>();
+            for (Apps.App a : list) left.add(a.id);
+            main.post(() -> {
+                if (sheet != s) return;
+                Store.prefs(this).edit().putStringSet("hidden", left).apply();
+                showApps(s, list, a -> { hide(a); loadHidden(s); }, null);
+                if (list.isEmpty()) text(s, "No hidden apps. Hold any app to hide it.", 32, 140, grid.at[Logic.SHEET][2] - 64, 40, 28, medium, p.soft, Gravity.CENTER);
+            });
         });
     }
 
@@ -1717,8 +1672,8 @@ public class HomeActivity extends Activity {
                 FrameLayout b = button(cell, a.name, 0, 0, cw, 152, () -> tap.accept(a));
                 if (hold != null) b.setOnLongClickListener(x -> { hold.accept(a); return true; });
                 picture(icon(b, R.drawable.ic_apps, (cw - 64) / 2, 25, 64, p.accent), a);
-                text(b, a.name, 6, 103, cw - 12, 28, 23, bold, a.hidden ? p.soft : p.ink, Gravity.CENTER);
-                if (a.hidden) b.setAlpha(.5f);
+                text(b, a.name, 6, 103, cw - 12, 28, 23, bold, a.hidden && hold != null ? p.soft : p.ink, Gravity.CENTER);
+                if (a.hidden && hold != null) b.setAlpha(.5f);
                 return cell;
             }
         });

@@ -28,6 +28,8 @@ public class DriveService extends Service implements LocationListener {
     /** km/h, or -1 without a satellite signal. */
     static double kmh = -1;
     static Runnable onChange;
+    /** Until then, sound may be only the warning. */
+    static volatile long beeps;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private Location last;
@@ -111,10 +113,11 @@ public class DriveService extends Service implements LocationListener {
         changed();
     }
 
-    /** Heard over Android Auto and maps too. Goes out as an alarm: as music it would look as if the phone had begun to play. */
+    /** Goes out the way music does, because that is what a car display always sends to the car's speakers. */
     private void beep() {
         try {
-            ToneGenerator t = new ToneGenerator(AudioManager.STREAM_ALARM, 90);
+            beeps = SystemClock.elapsedRealtime() + 4000;
+            ToneGenerator t = new ToneGenerator(AudioManager.STREAM_MUSIC, 90);
             t.startTone(ToneGenerator.TONE_PROP_BEEP2, 600);
             main.postDelayed(() -> t.startTone(ToneGenerator.TONE_PROP_BEEP2, 600), 900);
             main.postDelayed(t::release, 2500);

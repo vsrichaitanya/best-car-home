@@ -102,29 +102,6 @@ public class LogicTest {
         for (int r = 0; r < 5; r++) { assertEquals(0, Logic.lit(0, r)); assertEquals(84, Logic.lit(1, r)); assertEquals(84, Logic.lit(1.4, r)); assertTrue(Logic.lit(0.01, r) >= 1); }
         assertTrue(Logic.lit(0.5, 0) > Logic.lit(0.5, 4));
     }
-    @Test public void welcomeFilm() {
-        int last = 2;
-        for (long t = 0; t <= Logic.Reel.END; t++) {
-            int n = Logic.Reel.picture(t);
-            assertTrue("one after the other at " + t, n == last || n == last + 1);
-            last = n;
-            for (float f : new float[] {Logic.Reel.photo(t), Logic.Reel.dark(t), Logic.Reel.lamps(t), Logic.Reel.words(t)}) assertTrue(f >= 0 && f <= 1);
-            assertTrue("no black between the photo and the dark room", t < 600 || Logic.Reel.photo(t) == 1 || Logic.Reel.dark(t) == 1);
-            assertTrue("lamps after the photo is gone", Logic.Reel.lamps(t) == 0 || Logic.Reel.photo(t) == 0);
-            assertTrue("no words on the photo's own", Logic.Reel.words(t) == 0 || Logic.Reel.photo(t) < .3f);
-        }
-        assertEquals(7933, Logic.Reel.END);
-        assertEquals(1, Logic.Reel.photo(1500), 0); assertEquals(0, Logic.Reel.lamps(Logic.Reel.LAMPS), 0);
-        assertTrue("a flash first", Logic.Reel.lamps(3080) > .7f && Logic.Reel.lamps(3250) == 0);
-        assertEquals(1, Logic.Reel.lamps(Logic.Reel.TURN), 0); assertEquals(1, Logic.Reel.zoom(Logic.Reel.TURN), 0);
-        assertEquals(1, Logic.Reel.words(Logic.Reel.TURN), 0); assertEquals(0, Logic.Reel.words(Logic.Reel.TURN + 400), 0);
-        assertTrue("all are shown", Logic.Reel.picture(Logic.Reel.GONE - 1) == Logic.Reel.PICTURES - 1 && Logic.Reel.picture(Logic.Reel.GONE + 1) >= Logic.Reel.PICTURES);
-        // All of the photo on a wide and on an upright screen, then no edge left black.
-        assertEquals(720 / 672f, Logic.Reel.scale(0, 1920, 720), .001f); assertEquals(1920 / 1713f, Logic.Reel.scale(Logic.Reel.GONE, 1920, 720), .001f);
-        assertEquals(768 / 1713f, Logic.Reel.scale(0, 768, 964), .001f); assertEquals(1, Logic.Reel.scale(Logic.Reel.GONE, 768, 964), .001f);
-        assertEquals(1024 / 1713f, Logic.Reel.scale(0, 1024, 600), .001f); assertEquals(600 / 964f, Logic.Reel.scale(Logic.Reel.GONE, 1024, 600), .001f);
-    }
-
     @Test public void welcomeVoice() {
         long now = 1_800_000_000_000L;
         assertTrue(Logic.welcome(now, 0)); assertFalse(Logic.welcome(now, now - 9 * 60000)); assertTrue(Logic.welcome(now, now - 10 * 60000)); assertTrue(Logic.welcome(1_640_000_000_000L, now));
@@ -279,15 +256,6 @@ public class LogicTest {
         assertFalse(s.shows(t));
     }
 
-    @Test public void greetsByTheHour() {
-        assertEquals("Good evening", Logic.greeting(3));
-        assertEquals("Good morning", Logic.greeting(4));
-        assertEquals("Good morning", Logic.greeting(11));
-        assertEquals("Good afternoon", Logic.greeting(12));
-        assertEquals("Good evening", Logic.greeting(17));
-        assertEquals("Good evening", Logic.greeting(0));
-    }
-
     private static double bright(int c) {
         double r = 0;
         for (int i = 0; i < 3; i++) { double v = (c >> 16 - 8 * i & 255) / 255.0; r += new double[] {.2126, .7152, .0722}[i] * (v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4)); }
@@ -312,10 +280,6 @@ public class LogicTest {
                 reads(n + "too fast", 4.5, p.over, on);
             }
             reads(n + "phone", 4.5, p.onAccent, p.accent);
-            int middle = Palette.over(p.bg & 0xFFFFFF | 0x80000000, p.bgEnd); // Behind the greeting, whose words are large.
-            reads(n + "greeting", 7, p.ink, middle);
-            reads(n + "name", 3, p.accent, middle);
-            reads(n + "wish", 3, p.soft, middle);
             reads(n + "muted", 4.5, 0xFFFFFFFF, p.alert);
             reads(n + "alert", 4.5, p.warnInk, p.warn);
         }

@@ -28,6 +28,7 @@ public class Preview {
         Phone.T = null;
         Phone.shares = false;
         Media.car = Media.named = Media.carplay = Apps.carplay = false;
+        Apps.away.clear();
         android.location.Location.fix = null;
         android.location.LocationManager.on = android.location.Geocoder.here = true;
         Fuel.m = new HashMap<>();
@@ -40,8 +41,6 @@ public class Preview {
         DriveService.log = new Logic.DriveLog();
         DriveService.kmh = 0;
         DriveService.speeding = new Logic.Speeding();
-        Welcome.first = false;
-        Context.P.m.put("hello film", false);
         weather(21, 0, 5000, 62, false);
     }
 
@@ -102,30 +101,6 @@ public class Preview {
         a.onPause();
     }
 
-    /** One moment of the welcome film, played by the app's own player. */
-    static void film(String name, int w, int h, long at) throws Exception {
-        Welcome.first = true;
-        Context.P.m.put("hello film", true);
-        HomeActivity a = new HomeActivity();
-        a.onCreate(null);
-        android.os.SystemClock.on = 0;
-        turn(a, w, h);
-        Film f = film(a.content);
-        for (int i = 0; i < 200 && !f.ready(); i++) turn(a, w, h);
-        android.os.SystemClock.on = at;
-        Thread.sleep(150);
-        BufferedImage i = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
-        a.content.paint(new Canvas(i.createGraphics()));
-        javax.imageio.ImageIO.write(i, "png", new File(out, name + ".png"));
-        f.stop();
-    }
-
-    static Film film(View v) {
-        if (v instanceof Film) return (Film) v;
-        if (v instanceof ViewGroup) for (View c : ((ViewGroup) v).ch) { Film f = film(c); if (f != null) return f; }
-        return null;
-    }
-
     /** Preview <folder> <part> <parts>: a part of the sizes, so several can run at once. */
     public static void main(String[] s) {
         try { all(s); } catch (Throwable e) { e.printStackTrace(); System.exit(2); }
@@ -157,15 +132,8 @@ public class Preview {
             base(); phone(Logic.Link.FAILED, null); shot(n + "-phone-help", z[0], z[1], "Settings", "Android Auto, How to");
             base(); tooFast(); shot(n + "-too-fast", z[0], z[1]);
             base(); phone(Logic.Link.ON, null); tooFast(); shot(n + "-simple-too-fast", z[0], z[1]);
-            base(); Welcome.first = true; shot(n + "-hello", z[0], z[1]);
-            base(); Welcome.first = true; Context.P.m.put("name", "Maximiliana Longname"); shot(n + "-hello-name", z[0], z[1]);
-            base(); film(n + "-film-1", z[0], z[1], 1500);
-            base(); Context.P.m.put("name", "Maximiliana Longname"); film(n + "-film-2", z[0], z[1], 3000);
-            base(); Context.P.m.put("name", "Asha"); film(n + "-film-3", z[0], z[1], 4200);
-            base(); film(n + "-film-4", z[0], z[1], 4250); base(); film(n + "-film-5", z[0], z[1], 5300);
-            base(); film(n + "-film-6", z[0], z[1], 6300);
-            base(); film(n + "-film-7", z[0], z[1], 6900); base(); film(n + "-film-8", z[0], z[1], 7600);
-            base(); Context.P.m.put("limit", 90); Context.P.m.remove("hello film"); shot(n + "-hello-settings", z[0], z[1], "All apps", "Settings", "Welcome animation, On");
+            base(); Apps.away.addAll(java.util.Arrays.asList("Browser", "Files", "Radio")); shot(n + "-hidden", z[0], z[1], "All apps", "Settings", "Hide apps, 3 hidden");
+            base(); shot(n + "-hidden-none", z[0], z[1], "All apps", "Settings", "Hide apps, None hidden");
             base(); shot(n + "-theme", z[0], z[1], "All apps", "Settings", "Theme, Classic", "Sunset");
             base(); shot(n + "-about", z[0], z[1], "All apps", "Settings", "About and privacy, Open");
             base(); shot(n + "-voice", z[0], z[1], "All apps", "Settings", "Welcome voice, Off");
@@ -178,7 +146,6 @@ public class Preview {
             theme(t, day); phone(Logic.Link.OFF, null); shot(n + "-themes", 1280, 660, "Settings", "Theme, ");
             theme(t, day); shot(n + "-full", 1280, 660);
             theme(t, day); phone(Logic.Link.ON, null); tooFast(); shot(n + "-too-fast", 1280, 660);
-            theme(t, day); Welcome.first = true; Context.P.m.put("name", "Asha"); shot(n + "-hello", 1280, 660);
             theme(t, day); drive(152, 38.4); Context.P.m.put("limit", 90); shot(n + "-full-driving", 1280, 660, "Mute");
         }
         if (part == 0) looks();

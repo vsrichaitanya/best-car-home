@@ -473,38 +473,6 @@ final class Logic {
         void dismiss(long now) { until = Math.min(until, now); }
     }
 
-    // ---- Startup greeting ----
-    static String greeting(int hour) { return hour >= 4 && hour < 12 ? "Good morning" : hour >= 12 && hour < 17 ? "Good afternoon" : "Good evening"; }
-
-    // ---- The welcome film ----
-    /** What is on the screen at each moment, in milliseconds from its start. */
-    static final class Reel {
-        /** The photo, the same car in the dark, the same with its lamps on, and from there the drive, 30 a second. */
-        static final int PICTURES = 96;
-        /** The size of the photo. The other pictures are as wide, but show more above and below it. */
-        static final int WIDE = 1713, PHOTO = 672, HIGH = 964;
-        /** The room gets dark, the lamps come on, the car starts to turn, it has gone past, and the launcher may come. */
-        static final long NIGHT = 1700, LAMPS = 3000, TURN = 4300, GONE = TURN + (PICTURES - 2) * 1000 / 30, END = GONE + 500;
-
-        private static float rise(long t, long from, long to) { float k = Math.max(0, Math.min(1, (t - from) / (float) (to - from))); return k * k * (3 - 2 * k); }
-
-        static float photo(long t) { return rise(t, 0, 600) * (1 - rise(t, NIGHT, NIGHT + 900)); }
-        /** The car in the dark, under the photo as that fades. */
-        static float dark(long t) { return t < NIGHT ? 0 : 1; }
-        /** A flash first, as the engine starts, then they stay on. */
-        static float lamps(long t) { return Math.max(.8f * rise(t, LAMPS, LAMPS + 70) * (1 - rise(t, LAMPS + 90, LAMPS + 200)), rise(t, LAMPS + 320, LAMPS + 560)); }
-        static float words(long t) { return rise(t, NIGHT + 600, NIGHT + 1300) * (1 - rise(t, TURN, TURN + 400)); }
-        static int picture(long t) { return t < TURN ? 2 : 2 + (int) ((t - TURN) * 30 / 1000); }
-        /** The camera moves back a little at first. */
-        static float zoom(long t) { return 1 + .06f * (1 - rise(t, 0, LAMPS)); }
-
-        /** Pixels of the screen for one of the photo: all of the photo is seen, and as the car comes close no edge of the screen stays black. */
-        static float scale(long t, int w, int h) {
-            float all = Math.min(w / (float) WIDE, h / (float) PHOTO), full = Math.max(all, Math.max(w / (float) WIDE, h / (float) HIGH));
-            return all + (full - all) * rise(t, TURN + 1250, TURN + 2360);
-        }
-    }
-
     // ---- Startup voice ----
     /** Plays unless the car was off for under ten minutes. An unset clock says nothing about the gap, so it plays. */
     static boolean welcome(long now, long lastAlive) { return lastAlive == 0 || now < lastAlive || now - lastAlive >= 10 * 60000L; }
