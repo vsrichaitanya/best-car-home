@@ -189,6 +189,59 @@ public class LogicTest {
         s.begin(400000); int n = 0; for (long t = 401000; t < 500000; t += 500) if (s.back(t, t % 1000 == 0, 401000)) n++;
         assertTrue("no endless fight: " + n, n <= 4);
     }
+    /** A phone that tells each second how far its song is, or never, and another app. What was done is written down with its time. */
+    static final class Room {
+        final Logic.OneSound one = new Logic.OneSound();
+        long t = 100000, moved = -1;
+        boolean phone = true, app, tells = true, says = true, deaf;
+        String did = "";
+        Room run(int ms) {
+            for (long end = t + ms; t < end; t += 500) {
+                if (phone && tells && t % 1000 == 0) moved = t;
+                int d = one.step(t, app, tells ? moved : -1, 1000, says && phone, phone);
+                if (d == 0) continue;
+                did += d;
+                if (d == 1 && !deaf) phone = !phone; else if (d == 2) phone = false; else if (d == 3) app = false;
+                deaf = false;
+            }
+            return this;
+        }
+    }
+    @Test public void aVideoPausesThePhone() {
+        for (int kind = 0; kind < 3; kind++) {
+            Room r = new Room(); r.tells = kind == 0; r.says = kind < 2;
+            String key = kind < 2 ? "1" : "2";
+            r.run(20000); assertEquals("", r.did);
+            r.app = true; r.run(kind == 0 ? 3000 : 4000); assertEquals("kind " + kind, key, r.did); assertFalse(r.phone);
+            r.run(60000); r.app = false; r.run(20000); assertEquals("stays paused, " + kind, key, r.did);
+            r.app = true; r.run(20000); assertEquals("nothing to pause, " + kind, key, r.did); assertFalse(r.phone);
+            r.phone = true; r.run(20000);
+            if (kind < 2) { assertEquals("the phone began last", key + "3", r.did); assertTrue(r.phone); }
+        }
+    }
+    @Test public void aVideoThatStutters() {
+        Room r = new Room(); r.run(20000);
+        r.app = true; r.run(500); r.app = false; r.run(1000); r.app = true; r.run(4000); assertEquals("1", r.did); assertFalse(r.phone);
+    }
+    @Test public void theKeyIsLost() {
+        Room r = new Room(); r.run(20000); r.deaf = true; r.app = true; r.run(20000); assertEquals("11", r.did); assertFalse(r.phone);
+    }
+    @Test public void theDisplayPausesThePhoneItself() {
+        for (boolean tells : new boolean[] {true, false}) for (int after = 0; after <= 500; after += 500) {
+            Room r = new Room(); r.tells = tells; r.run(20000); r.app = true; r.run(after); r.phone = false; r.run(30000);
+            assertEquals("", r.did); assertFalse(r.phone);
+        }
+    }
+    @Test public void theSameMusicTwice() {
+        for (int before = -1000; before <= 2000; before += 500) {
+            Room r = new Room(); r.phone = false; r.run(20000);
+            if (before < 0) { r.app = true; r.run(-before); r.phone = true; } else { r.phone = true; r.run(before); r.app = true; }
+            r.run(20000); r.app = false; r.run(1500); r.app = true; r.run(30000);
+            assertEquals("shown as another player, " + before, "", r.did); assertTrue(r.phone);
+        }
+        Room r = new Room(); r.app = true; r.run(60000); assertEquals("always said to play", "", r.did);
+        assertTrue(Logic.passesOn("com.android.bluetooth")); assertTrue(Logic.passesOn("com.syu.bt")); assertTrue(Logic.passesOn("com.ts.BTMusic")); assertFalse(Logic.passesOn("com.google.android.youtube")); assertFalse(Logic.passesOn("com.btv.app"));
+    }
     static String turn(int kind, int side) { return Logic.Turn.of(300, kind, side, -1, "", -1, "").what(); }
     @Test public void nextTurnInWords() {
         assertEquals("Turn left", turn(4, 1)); assertEquals("Turn right", turn(4, 2)); assertEquals("Turn", turn(4, 3)); assertEquals("Turn", turn(4, 0));

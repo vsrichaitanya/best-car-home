@@ -419,6 +419,86 @@ final class Logic {
         }
     }
 
+    /** Bluetooth music on the display comes from the phone. */
+    static boolean passesOn(String app) {
+        String a = app.toLowerCase(java.util.Locale.ROOT);
+        return a.contains("bluetooth") || a.contains("btmusic") || a.contains("bt_music") || a.contains("a2dp") || a.contains("avrcp") || a.contains("btaudio") || (a + ".").contains(".bt.");
+    }
+
+    /**
+     * One sound at a time. Open Headunit doesn't tell the phone when another app begins to play, so both are heard. This
+     * says when to pause which: whoever began last goes on.
+     *
+     * The phone listens only to a key that turns playing around, so it has to be certain that it plays. Some displays
+     * pause it by themselves, by Bluetooth, and then the key would start it again. Displays also show the phone's own
+     * music as a player of theirs, which starts together with it and is no reason to pause anything.
+     */
+    static final class OneSound {
+        static final int NOTHING = 0, TURN_PHONE = 1, PAUSE_PHONE = 2, PAUSE_OTHER = 3;
+        private static final long QUIET = 5000, TOGETHER = 4000;
+        private boolean known, was, fresh, waiting, ours, on;
+        private long began, quiet, onSince, sent = -1;
+
+        void reset() { known = false; }
+
+        /**
+         * Asked twice a second. other: another app plays. moved: when the phone's song last moved on, below 0 if the phone
+         * never tells, and gap: how often it tells. says: Open Headunit names the songs and calls this one playing.
+         * maybe: the phone is only thought to play.
+         */
+        int step(long now, boolean other, long moved, long gap, boolean says, boolean maybe) {
+            long window = Math.max(3000, 2 * gap + 1000);
+            boolean plays = moved >= 0 ? now < moved + window : says || maybe;
+            if (!known) {
+                known = true;
+                was = other;
+                on = plays;
+                fresh = waiting = ours = false;
+                began = now;
+                quiet = onSince = now - QUIET;
+                sent = -1;
+                return NOTHING;
+            }
+            boolean starts = plays && !on;
+            if (starts) onSince = now;
+            on = plays;
+            if (other && !was) {
+                if (now - quiet >= QUIET) fresh = ours = true;
+                began = now;
+                waiting = fresh && plays && now - onSince >= TOGETHER;
+                if (!waiting) fresh = false;
+            } else if (!other && was) {
+                quiet = now;
+                waiting = false;
+            }
+            was = other;
+            if (sent >= 0) {
+                // The key may have been lost.
+                boolean still = moved > sent + 2000 && now < moved + gap + 1000;
+                if (still || now > sent + 6000 + gap) {
+                    sent = -1;
+                    if (still && other) return TURN_PHONE;
+                }
+                return NOTHING;
+            }
+            if (waiting) {
+                if (moved >= 0) {
+                    if (moved > began + 800 && now < moved + gap + 500) return done(TURN_PHONE, now);
+                    return now - began > window + 1000 ? done(NOTHING, now) : NOTHING;
+                }
+                return now - began < 3000 ? NOTHING : done(says ? TURN_PHONE : maybe ? PAUSE_PHONE : NOTHING, now);
+            }
+            if (starts && other && ours && now - began >= QUIET && (moved >= 0 || says)) return PAUSE_OTHER;
+            return NOTHING;
+        }
+
+        private int done(int what, long now) {
+            fresh = waiting = false;
+            if (what == TURN_PHONE) sent = now;
+            return what;
+        }
+    }
+
     /** The next turn of the route on the phone. Kept as numbers, so a change of units shows at once. */
     static final class Turn {
         static final int AHEAD = 0, LEFT = 1, RIGHT = 2;

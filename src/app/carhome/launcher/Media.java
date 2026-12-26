@@ -246,6 +246,30 @@ final class Media {
         return false;
     }
 
+    /** Another app that plays, but not one that only passes on what the phone plays. */
+    private MediaController other() {
+        MediaController car = car();
+        String song = car == null || !named(car) ? null : title(car);
+        for (MediaController m : watched) if (!isPhone(m) && playing(m) && !Logic.passesOn(m.getPackageName()) && (song == null || !song.equals(title(m)))) return m;
+        return null;
+    }
+
+    private final Logic.OneSound one = new Logic.OneSound();
+
+    void forget() { one.reset(); }
+
+    /** Pauses the phone when another app begins to play, or that app when the phone does. */
+    void oneSound(boolean muted) {
+        MediaController other = other(), car = car();
+        if (car == null || muted) { one.reset(); return; }
+        boolean maybe = plays(), says = named(car) && playing(car);
+        int todo = one.step(SystemClock.elapsedRealtime(), other != null, moved, gap, says, maybe);
+        if (todo == Logic.OneSound.TURN_PHONE) toggle(false);
+        else if (todo == Logic.OneSound.PAUSE_PHONE) pausePhone();
+        else if (todo == Logic.OneSound.PAUSE_OTHER) other.getTransportControls().pause();
+        if (todo != Logic.OneSound.NOTHING) onChange.run();
+    }
+
     /** Presses that key for Mute. What is thought of the phone turns around with it, right or wrong. */
     void flip() { toggle(!plays()); }
 

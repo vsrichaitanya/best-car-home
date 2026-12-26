@@ -125,8 +125,8 @@ public class HomeActivity extends Activity {
         figures = font("barlow_semicondensed.ttf", "sans-serif-condensed");
         Logic.units = Store.prefs(this).getInt("units", Logic.unitsFor(Locale.getDefault().getCountry()));
         Logic.h24 = android.text.format.DateFormat.is24HourFormat(this);
-        media = new Media(this, this::showMedia);
-        phone = new Phone(this, () -> { if (visible) showPhone(); });
+        media = new Media(this, () -> { if (visible) showMedia(); });
+        phone = new Phone(this, () -> { if (visible) showPhone(); sounds(); });
         phoneApp = Phone.installed(this);
         carApp = Apps.installed(this, Apps.CARPLAY);
         phone.start();
@@ -228,6 +228,7 @@ public class HomeActivity extends Activity {
         phoneApp = Phone.installed(this);
         carApp = Apps.installed(this, Apps.CARPLAY);
         if (phoneApp) phone.ask();
+        sounds();
         boolean differs = had != fuelLog || hadPhone != phoneApp || hadCar != carApp;
         if (root != null && (differs || "Settings".equals(sheetName))) {
             boolean settings = "Settings".equals(sheetName);
@@ -245,7 +246,7 @@ public class HomeActivity extends Activity {
         visible = false;
         DriveService.onChange = null;
         main.removeCallbacks(everySecond);
-        media.stop();
+        if (!oneSound()) media.stop(); // Otherwise it goes on listening behind the other app.
         super.onPause();
     }
 
@@ -257,6 +258,8 @@ public class HomeActivity extends Activity {
         unregisterReceiver(power);
         start.end();
         main.removeCallbacks(starting);
+        main.removeCallbacks(listen);
+        media.stop();
         phone.stop();
         getSystemService(AudioManager.class).abandonAudioFocus(focus);
         background.shutdown();
@@ -1249,6 +1252,28 @@ public class HomeActivity extends Activity {
         showMedia();
     }
 
+    /** Whether the phone's music pauses when another app begins to play. What plays is known only with notification access. */
+    private boolean oneSound() { return phoneApp && media.allowed && Store.prefs(this).getBoolean("one sound", true); }
+
+    private boolean listens;
+
+    private void sounds() {
+        if (listens || !phone.on() || !oneSound()) return;
+        listens = true;
+        media.forget();
+        main.post(listen);
+    }
+
+    /** Also behind another app, because that is where a video plays. */
+    private final Runnable listen = new Runnable() {
+        @Override public void run() {
+            listens = phone.on() && oneSound();
+            if (!listens) return;
+            media.oneSound(muted);
+            main.postDelayed(this, 500);
+        }
+    };
+
     // ---- Opening things ----
     private void say(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
 
@@ -1435,6 +1460,13 @@ public class HomeActivity extends Activity {
         }
         int away = Apps.hidden(this).size();
         setting(list, "Hide apps", away == 0 ? "Hold any app to hide it" : "Tap to bring apps back", away == 0 ? "None hidden" : away + " hidden", this::openHidden);
+        boolean one = Store.prefs(this).getBoolean("one sound", true);
+        if (phoneApp) setting(list, "One sound at a time", !media.allowed ? "Needs notification access, like song names" : "A video or radio here pauses the phone's music", !media.allowed ? "Allow" : one ? "On" : "Off", () -> {
+            if (!media.allowed) { allowSongs(); return; }
+            Store.prefs(this).edit().putBoolean("one sound", !one).apply();
+            sounds();
+            openSettings();
+        });
         boolean first = Store.prefs(this).getBoolean("home first", true), may = mayStart();
         if (phoneApp) setting(list, "Car Home first", first && !may ? "Needs \u201cDisplay over other apps\u201d for Car Home" : "At startup, Android Auto connects behind it", !first ? "Off" : may ? "On" : "Allow", () -> {
             if (first && !may) {
