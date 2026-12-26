@@ -8,6 +8,7 @@ Car Home has no accounts, ads, analytics or crash reporting. The developer recei
 - **Notification access** is optional and used only to see which song is playing and control it. Notifications are not read, stored or sent.
 - **Maps:** when you tap Work, Home, Fuel station or Parking, that place or search is handed to the maps app you use, which has its own privacy policy.
 - **Android Auto:** if you use the Open Headunit app, it tells Car Home whether a phone is connected and, if you choose to share it, the next turn, road, distance and arrival time, and the song that plays. Car Home only shows these. They are not stored or sent. Open Headunit is made by another developer and has its own privacy policy.
+- **Display over other apps** is optional and used only so that Android lets Car Home come to the front when the display starts. Nothing is drawn over other apps.
 - **Apple CarPlay:** if you use the app DiPlay, Car Home sees only whether it is connected and which song plays, and only with notification access. DiPlay is made by another developer.
 - **Your apps:** how often and when you open an app from Car Home is counted on the display, to put the ones you use first. It is not sent.
 - **Pictures and sounds** you choose are copied into the app and stay on the display.

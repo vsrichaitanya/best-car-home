@@ -154,6 +154,41 @@ public class LogicTest {
         l.check(150001); assertEquals(Logic.Link.OFF, l.mode);
         l.said("projecting", 0); l.check(9_000_000); assertEquals("a long drive stays connected", Logic.Link.ON, l.mode);
     }
+    @Test public void whenAndroidAutoRuns() {
+        Logic.Link l = new Logic.Link();
+        l.said("connecting", 1000); l.said("connected", 2000); assertEquals("not yet", -1, l.running);
+        l.answered(true, "HandshakeComplete", 2500); assertEquals("nor now", -1, l.running);
+        l.said("projecting", 3000); l.said("projecting", 9000); l.said("connected", 9500); l.answered(true, "TransportStarted", 9900); assertEquals("since the first word", 3000, l.running);
+        l.said("disconnected", 10000); assertEquals(-1, l.running);
+        l.answered(true, "TransportStarted", 11000); assertEquals("heard by asking", 11000, l.running);
+        l.answered(false, "Disconnected", 12000); assertEquals(-1, l.running);
+        l.answered(true, null, 13000); assertEquals("a version that doesn't say", 18000, l.running);
+        l.said("projecting", 14000); assertEquals("until it does", 14000, l.running);
+        l.said("failed", 15000); assertEquals(-1, l.running); assertEquals(Logic.Link.FAILED, l.mode);
+    }
+    /** Asks twice a second from one moment to the other; how often it said to come back. */
+    static int returns(Logic.Start s, long from, long to, boolean visible, long running) { int n = 0; for (long t = from; t < to; t += 500) if (s.back(t, visible, running)) n++; return n; }
+    @Test public void homeFirstAtStart() {
+        Logic.Start s = new Logic.Start();
+        assertEquals("not asked to", 0, returns(s, 0, 9000, false, 1000));
+        s.begin(10000);
+        assertEquals("something else in front, such as a camera", 0, returns(s, 10000, 60000, false, -1));
+        assertFalse("a moment for Android Auto", s.back(61000, false, 60500)); assertTrue(s.back(61700, false, 60500));
+        assertEquals("not at once again", 0, returns(s, 61800, 64000, false, 60500));
+        assertFalse(s.back(64000, true, 60500)); assertFalse(s.refused);
+        assertEquals("up again: back again", 1, returns(s, 64500, 65500, false, 60500));
+        returns(s, 65500, 77000, true, 60500); assertFalse("done", s.on(77000)); assertEquals("then the driver decides", 0, returns(s, 77000, 90000, false, 60500));
+    }
+    @Test public void homeFirstGivesUp() {
+        Logic.Start s = new Logic.Start();
+        s.begin(0); assertEquals("refused by Android", 2, returns(s, 0, 60000, false, 5000)); assertTrue(s.refused); assertFalse(s.on(60000));
+        s.begin(100000); assertEquals("connected since before", 0, returns(s, 100000, 160000, false, 5000));
+        assertTrue(s.back(161000, false, 150000)); s.back(161500, true, 150000); assertFalse("allowed by now", s.refused);
+        s.end(); assertFalse("something was opened", s.back(170000, false, 150000));
+        s.begin(200000); assertFalse("much later", s.back(390000, false, 385000));
+        s.begin(400000); int n = 0; for (long t = 401000; t < 500000; t += 500) if (s.back(t, t % 1000 == 0, 401000)) n++;
+        assertTrue("no endless fight: " + n, n <= 4);
+    }
     static String turn(int kind, int side) { return Logic.Turn.of(300, kind, side, -1, "", -1, "").what(); }
     @Test public void nextTurnInWords() {
         assertEquals("Turn left", turn(4, 1)); assertEquals("Turn right", turn(4, 2)); assertEquals("Turn", turn(4, 3)); assertEquals("Turn", turn(4, 0));

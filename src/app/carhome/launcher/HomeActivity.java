@@ -113,6 +113,9 @@ public class HomeActivity extends Activity {
     private FrameLayout calm;
     private TextView calmSpeed;
     private boolean calmOn;
+    /** Keeps Car Home in front while the display starts. */
+    private final Logic.Start start = new Logic.Start();
+    private long nextQuestion, dark = -1;
 
     // ---- Life ----
     @Override protected void onCreate(Bundle state) {
@@ -144,8 +147,55 @@ public class HomeActivity extends Activity {
         Store.prefs(this).edit().putBoolean("muted", false).apply();
         IntentFilter f = new IntentFilter("android.media.STREAM_MUTE_CHANGED_ACTION");
         if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(wheelMute, f, Context.RECEIVER_NOT_EXPORTED); else registerReceiver(wheelMute, f);
+        f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        f.addAction(Intent.ACTION_SCREEN_ON);
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(power, f, Context.RECEIVER_NOT_EXPORTED); else registerReceiver(power, f);
+        if (state == null) homeFirst();
         Welcome.maybe(getApplicationContext());
         new File(getFilesDir(), "opening.jpg").delete(); // From a version that had a welcome animation.
+    }
+
+    /** Many displays only sleep when the car is switched off, so waking up counts as a start too. */
+    private final BroadcastReceiver power = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) {
+            long now = SystemClock.elapsedRealtime();
+            if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) dark = now;
+            else if (dark >= 0 && now - dark > 60000) homeFirst();
+        }
+    };
+
+    private void homeFirst() {
+        if (!phoneApp || !Store.prefs(this).getBoolean("home first", true)) return;
+        long now = SystemClock.elapsedRealtime();
+        start.begin(now);
+        start.refused = Store.prefs(this).getBoolean("start refused", false);
+        nextQuestion = now + 5000;
+        main.removeCallbacks(starting);
+        main.postDelayed(starting, 500);
+    }
+
+    private final Runnable starting = new Runnable() {
+        @Override public void run() {
+            long now = SystemClock.elapsedRealtime();
+            boolean before = start.refused;
+            if (start.back(now, visible, phone.link.running)) {
+                try {
+                    startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setComponent(new ComponentName(HomeActivity.this, HomeActivity.class)).putExtra("start", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                } catch (RuntimeException e) { /* Tried once more, then given up. */ }
+            } else if (!visible && phone.link.running < 0 && now > nextQuestion) {
+                // Its announcement may have come before Car Home listened.
+                nextQuestion = now + 5000;
+                phone.question();
+            }
+            if (before != start.refused) Store.prefs(HomeActivity.this).edit().putBoolean("start refused", start.refused).apply();
+            if (start.on(now)) main.postDelayed(this, 500);
+        }
+    };
+
+    /** Android 10 and 11 let even the home screen come to the front by itself only with this permission. Newer ones let it, unless the maker changed that. */
+    private boolean mayStart() {
+        int v = android.os.Build.VERSION.SDK_INT;
+        return Settings.canDrawOverlays(this) || v != 29 && v != 30 && !Store.prefs(this).getBoolean("start refused", false);
     }
 
     /** Lays the screen out again if the room for it changed: first start, turned, or split screen. */
@@ -199,11 +249,14 @@ public class HomeActivity extends Activity {
         super.onPause();
     }
 
-    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); closeSheet(); }
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); if (!i.getBooleanExtra("start", false)) closeSheet(); }
 
     @Override protected void onDestroy() {
         if (muted && !wheel) muted(false);
         unregisterReceiver(wheelMute);
+        unregisterReceiver(power);
+        start.end();
+        main.removeCallbacks(starting);
         phone.stop();
         getSystemService(AudioManager.class).abandonAudioFocus(focus);
         background.shutdown();
@@ -984,8 +1037,8 @@ public class HomeActivity extends Activity {
         if (phoneText == null) return;
         int mode = phone.link.mode;
         if (simple) {
-            status(phoneText, "Android Auto", !phoneApp ? "Get the app" : mode == Logic.Link.ON ? "" : mode == Logic.Link.CONNECTING ? "Connecting" : "Connect to phone", ". Hold to disconnect");
-            status(carText, "Apple CarPlay", !carApp ? "Get the app" : carPlay() ? "" : "Connect to phone", "");
+            status(phoneText, "Android Auto", !phoneApp ? "Get the app" : mode == Logic.Link.ON ? "Connected" : mode == Logic.Link.CONNECTING ? "Connecting" : "Connect to phone", mode == Logic.Link.ON ? ". Hold to disconnect" : "");
+            status(carText, "Apple CarPlay", !carApp ? "Get the app" : carPlay() ? "Connected" : "Connect to phone", "");
             return;
         }
         set(phoneText, phone.link.label());
@@ -993,12 +1046,9 @@ public class HomeActivity extends Activity {
         ((View) phoneText.getParent()).setContentDescription(mode == Logic.Link.ON ? "Open Android Auto. Hold to disconnect" : phone.link.label());
     }
 
-    /** Connected needs no words: then the name stands alone, in the middle. */
     private void status(TextView t, String name, String s, String more) {
         set(t, s);
-        ViewGroup b = (ViewGroup) t.getParent();
-        b.setContentDescription(name + ". " + (s.isEmpty() ? "Connected" + more : s));
-        for (int i = 0; i < 2; i++) b.getChildAt(i).setTranslationY(s.isEmpty() ? t.getLayoutParams().height / 2f : 0);
+        ((View) t.getParent()).setContentDescription(name + ". " + s + more);
     }
 
     /** CarPlay runs in the app DiPlay, which has a player open for as long as an iPhone is connected. */
@@ -1065,10 +1115,11 @@ public class HomeActivity extends Activity {
     private void openPhoneHelp() {
         words("Android Auto",
             "Android Auto runs in the app Open Headunit. Connect the phone there once, while parked.",
-            "Tap Android Auto or Map to open it. Hold Android Auto to disconnect, or Map for the display's own maps.",
-            "To see songs from Spotify and other players, open its Settings, Advanced, Audio, turn on \u201cAA now playing on media session\u201d and tap Save.",
-            "To see turns on the Map button, open its Settings, Advanced, Navigation, \u201cShare navigation with apps\u201d, and choose Car Home. The Play Store version doesn't have this.",
-            "Keep \u201cUse as Car Launcher\u201d off there, or the Home button may open it instead.");
+            "Tap Android Auto or Map to open it. Hold Android Auto to disconnect, Map for this display's maps.",
+            "For song names: its Settings, Advanced, Audio, \u201cAA now playing on media session\u201d and tap Save.",
+            "For turns on the Map button: its Settings, Advanced, Navigation, \u201cShare navigation with apps\u201d, Car Home. Not in the Play Store version.",
+            "If its own menu shows at startup: Settings, Auto-start, Start on boot, \u201cWait in the background\u201d.",
+            "Keep \u201cUse as Car Launcher\u201d off there, or the Home button may open it.");
     }
 
     private void openSongHelp() {
@@ -1208,6 +1259,7 @@ public class HomeActivity extends Activity {
     }
 
     private boolean go(Intent i) {
+        start.end(); // From here on the driver decides what is in front.
         try {
             startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | (Intent.ACTION_MAIN.equals(i.getAction()) ? Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED : 0)));
             return true;
@@ -1383,6 +1435,16 @@ public class HomeActivity extends Activity {
         }
         int away = Apps.hidden(this).size();
         setting(list, "Hide apps", away == 0 ? "Hold any app to hide it" : "Tap to bring apps back", away == 0 ? "None hidden" : away + " hidden", this::openHidden);
+        boolean first = Store.prefs(this).getBoolean("home first", true), may = mayStart();
+        if (phoneApp) setting(list, "Car Home first", first && !may ? "Needs \u201cDisplay over other apps\u201d for Car Home" : "At startup, Android Auto connects behind it", !first ? "Off" : may ? "On" : "Allow", () -> {
+            if (first && !may) {
+                if (!go(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.fromParts("package", getPackageName(), null)))) say("This display's settings have no page for this");
+                return;
+            }
+            Store.prefs(this).edit().putBoolean("home first", !first).apply();
+            start.end();
+            openSettings();
+        });
         if (phoneApp) setting(list, "Android Auto", "Song names and directions from the phone", "How to", this::openPhoneHelp);
         setting(list, "Welcome voice", "Plays once when the car starts", new String[] {"Off", "Spoken", "Your recording"}[Welcome.choice(this)], this::openVoice);
         setting(list, "About and privacy", "Version " + version(), "Open", this::openAbout);
@@ -1528,6 +1590,7 @@ public class HomeActivity extends Activity {
     // ---- The driver's own picture and sound, copied into this app so the original can be moved ----
     private void pick(int what, String type) {
         try {
+            start.end();
             startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type), what);
         } catch (RuntimeException e) {
             say("This display has no app for choosing files");

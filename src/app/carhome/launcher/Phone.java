@@ -76,9 +76,10 @@ final class Phone {
         asked = true;
     }
 
-    private void question() {
+    /** Asks right now. */
+    void question() {
         send("ACTION_QUERY_STATE", reply -> {
-            link.answered(reply != null && reply.optBoolean("connected"), SystemClock.elapsedRealtime());
+            link.answered(reply != null && reply.optBoolean("connected"), reply == null ? null : reply.optString("state"), SystemClock.elapsedRealtime());
             if (link.mode != Logic.Link.ON) turn = null;
             onChange.run();
         });

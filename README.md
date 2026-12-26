@@ -58,7 +58,7 @@ Used when Open Headunit or DiPlay is installed. **Settings**, **Layout** switche
 ![Simple layout](docs/simple.png)
 
 - **Time or speed**, with air quality and weather under it.
-- **Android Auto** and **Apple CarPlay**, side by side.
+- **Android Auto** and **Apple CarPlay**, side by side. Under each name it says "Connect to phone", "Connecting" or "Connected".
 - **Music**, with Mute as its last button. It turns red while muted. The big button in the middle shows an arrow while music plays and bars while it is paused.
 - **Map**, the full height of the screen. Without a phone it says "Connect to phone". With one, it shows the next turn, or else the road and area you are in. If location is off, it says so, and a tap opens the setting.
 - **All your apps** in one tile. Swipe left for more. The ones you use most come first; Settings, **Order of apps** changes that to Recent or A to Z. To hide an app, hold it. Settings, **Hide apps** shows the hidden ones, and a tap brings one back. Only apps opened from Car Home are counted.
@@ -76,6 +76,7 @@ Choose one under **Settings**, **Theme**. It applies to both layouts, and each h
 Car Home can't run Android Auto itself. **[Open Headunit](https://github.com/andreknieriem/open-headunit)**, a separate app by another developer, can. When it is installed, Car Home uses the [simple layout](#simple-layout).
 
 - **Tap Android Auto** to connect the phone, or to go back to it. **Hold** to disconnect.
+- **When the display starts**, Car Home shows first, also if the phone is already there. Open Headunit needs its screen for a moment to connect, so Android Auto may show for a second or two before Car Home comes back. It then keeps running behind Car Home, with its music, until you tap it. This is for the first three minutes, or until you open something. To let Android Auto stay in front instead, turn off **Car Home first** in Settings.
 - The **song** and artist come from whatever plays on the phone, such as Spotify. Choosing another playlist is done in Android Auto.
 - **Mute** also pauses the phone's music, and starts it again afterwards. The mute button on the steering wheel does the same if the display passes it on to Android.
 - The **Map** button opens Android Auto while the phone is connected. **Hold** it for the display's own maps app. While the phone is navigating, it shows the next turn, the road and the arrival time.
@@ -89,6 +90,8 @@ To set it up, while parked:
 3. For directions, open its Settings, Advanced, Navigation, **Share navigation with apps**, and choose Car Home.
 4. For song names, open its Settings, Advanced, Audio, turn on **AA now playing on media session**, and tap **Save**. This also keeps the Play and Pause button right when you pause on the phone.
 5. Keep its **Use as Car Launcher** off, so that the Home button opens Car Home.
+6. If its own menu covers Car Home when the display starts, open its Settings, Auto-start, **Start on boot**, and choose **Wait in the background**.
+7. If Car Home's Settings say **Allow** beside **Car Home first**, tap that and allow it. Android 10 and 11 need this permission, called "Display over other apps", before an app may come to the front by itself.
 
 The same steps are in Car Home's Settings under Android Auto. Directions from the phone work with Android Auto only.
 

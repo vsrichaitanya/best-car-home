@@ -338,6 +338,8 @@ final class Logic {
     static final class Link {
         static final int OFF = 0, CONNECTING = 1, ON = 2, FAILED = 3;
         int mode = OFF;
+        /** Since when Android Auto itself is running, not only connected; below 0 while it isn't. */
+        long running = -1;
         private long since;
 
         /** What Open Headunit announced. Words it may add later change nothing. */
@@ -345,7 +347,8 @@ final class Logic {
             if (state == null) return;
             switch (state) {
                 case "connecting": set(CONNECTING, now); break;
-                case "connected": case "projecting": set(ON, now); break;
+                case "connected": set(ON, now); break;
+                case "projecting": set(ON, now); runs(now); break;
                 case "disconnected": set(OFF, now); break;
                 case "failed": set(FAILED, now); break;
                 default: break;
@@ -357,15 +360,63 @@ final class Logic {
             if (connected) set(ON, now); else if (mode == ON) set(OFF, now);
         }
 
+        /** The same with Open Headunit's own word for how far it is. Without that word, a few seconds must be enough. */
+        void answered(boolean connected, String state, long now) {
+            answered(connected, now);
+            if (connected && (state == null || state.isEmpty())) runs(now + 5000); else if (connected && state.equals("TransportStarted")) runs(now);
+        }
+
+        private void runs(long from) { if (running < 0 || from < running) running = from; }
+
         /** Open Headunit may be closed halfway and then never says how it ended. */
         void check(long now) { if (mode == CONNECTING && now - since > 90000) set(OFF, now); }
 
         private void set(int to, long now) {
             if (mode != to || to == CONNECTING) since = now;
             mode = to;
+            if (to != ON) running = -1;
         }
 
         String label() { return mode == ON ? "Android Auto" : mode == CONNECTING ? "Connecting" : mode == FAILED ? "Try again" : "Connect phone"; }
+    }
+
+    /**
+     * Car Home first when the display starts. Open Headunit opens Android Auto by itself as soon as the phone connects, and
+     * needs its screen for a moment to finish that. So this lets it, and says when to come back to the front. It never
+     * says so for anything else in front, which may be the picture of a reversing camera.
+     */
+    static final class Start {
+        private static final long LASTS = 180000, SETTLE = 1200, AGAIN = 2500, SURE = 10000;
+        private static final int TRIES = 2, TIMES = 4;
+        /** Android didn't let it come to the front. */
+        boolean refused;
+        private long from = -1, tried, seen;
+        private int tries, times;
+
+        void begin(long now) { from = now; tries = times = 0; seen = -1; }
+
+        void end() { from = -1; }
+
+        boolean on(long now) { return from >= 0 && now - from < LASTS; }
+
+        /** Asked twice a second; true each time Car Home should come to the front. Only Android Auto that began since the start counts. */
+        boolean back(long now, boolean visible, long running) {
+            if (!on(now)) return false;
+            if (visible) {
+                if (tries > 0) refused = false;
+                tries = 0;
+                if (running < from) seen = -1; else if (seen < 0) seen = now; else if (now - seen > SURE) end();
+                return false;
+            }
+            seen = -1;
+            if (running < from || now - running < SETTLE || tries > 0 && now - tried < AGAIN) return false;
+            if (tries == TRIES) refused = true;
+            if (tries == TRIES || times == TIMES) { end(); return false; }
+            tries++;
+            times++;
+            tried = now;
+            return true;
+        }
     }
 
     /** The next turn of the route on the phone. Kept as numbers, so a change of units shows at once. */
