@@ -1,13 +1,13 @@
 import java.awt.image.BufferedImage; import java.io.*; import java.util.*; import java.util.stream.*; import javax.imageio.*;
 
 /**
- * Makes the welcome film out of one photo of a car seen from the front and the side. The photo is laid over a plain model of the car, seen by
- * the camera that took it, so the car can turn to the front and drive at the screen. What the photo doesn't show comes from the other half of the car.
- * With any JDK, from the folder above (a few minutes), and the photo as a PNG of 1713 x 672:
+ * Makes the welcome film out of two photos of a car: one from the front and the side, which opens the film, and one from straight ahead.
+ * Both are laid over a plain model of the car, each seen by the camera that took it, so the car can turn to the front and drive at the screen.
+ * With any JDK, from the folder above (about ten minutes), and the photos as PNGs of 1713 x 672 and 1600 x 900:
  *   mkdir -p build/film && javac -d build film/MakeFilm.java
- *   java -cp build MakeFilm photo.png shoot build/film 1024 4 0 1
- *   java -cp build MakeFilm photo.png pack build/film res/raw/film.bin .72
- * CAM and the outlines below belong to this one photo. When the number of pictures changes, change Logic.Reel too.
+ *   java -cp build MakeFilm side.png,front.png shoot build/film 1024 4 0 1
+ *   java -cp build MakeFilm side.png,front.png pack build/film res/raw/film.bin .72
+ * The cameras and the outlines below belong to these two photos. When the number of pictures changes, change Logic.Reel too.
  */
 public class MakeFilm {
     // ---- Shapes. The car faces -x, y is up, metres. ----
@@ -42,8 +42,7 @@ public class MakeFilm {
         double s = z < 0 ? -1 : 1, a = Math.abs(z);
         // The front is bent back towards its corners.
         double xb = x - bow(a) * step(-1.0, -1.75, x);
-        double nose = step(-1.1, -1.6, x), half = .85 - .06 * step(1.08, 1.22, y) - .03 * step(1.3, 1.75, x) + nose * .025;
-        half += .055 * step(.8, .47, len(x - FRONT, y - AXLE)) * step(1.05, .8, y) * step(.36, .52, y); // Wider over the front wheels.
+        double nose = step(-1.1, -1.6, x), half = .85 - .06 * step(1.08, 1.22, y) - .03 * step(1.3, 1.75, x) + nose * .04;
         double body = pull(poly(BODY, xb, y), a - half, .035) * (x < -.95 && a > .3 ? .62 : .9);
         double wells = 1e9;
         for (int i = 0; i < 2; i++) { double q = len(x - (i == 0 ? FRONT : REAR), y - AXLE); wells = Math.min(wells, Math.max(q - .43, .5 - a)); }
@@ -52,11 +51,13 @@ public class MakeFilm {
         h.add(pull(poly(CABIN, x, y), (a - (.825 - .155 * clamp((y - 1.2) / .55, -.2, 1.1))) * .97, .05), BODYWORK);
         if (wells < .1) h.add(Math.max(body + .1, wells - .02), HOLE);
         if (h.d > .7) return;
-        double arch = len(x - FRONT, y - AXLE);
-        if (Math.abs(arch - .47) < .3) h.add(Math.max(pull(Math.abs(arch - .463) - .035, Math.abs(a - .82) - .085, .03), .42 - y), BODYWORK);
+        for (int i = 0; i < 2; i++) {
+            double q = len(x - (i == 0 ? FRONT : REAR), y - AXLE);
+            if (Math.abs(q - .47) < .3) h.add(Math.max(pull(Math.abs(q - .463) - .035, Math.abs(a - .82) - (i == 0 ? .065 : .05), .03), Math.max(.4 - y, Math.max(x - 1.72, -1.74 - x))), BODYWORK);
+        }
         h.add(box(x - .05, y - .33, a - .86, .82, .035, .07, .014), BODYWORK);
         // Mirrors.
-        h.add(box(x + .62, y - 1.297, a - .963, .07, .095, .1, .05), MIRROR);
+        h.add(box(x + .62, y - 1.28, a - .94, .07, .094, .1, .05), MIRROR);
         h.add(box(x + .62, y - 1.215, a - .87, .035, .03, .09, .012), MIRROR);
         // The aerial.
         double t = clamp(((x - A0[0]) * AD[0] + (y - A0[1]) * AD[1]) / (AD[0] * AD[0] + AD[1] * AD[1]), 0, 1);
@@ -69,25 +70,34 @@ public class MakeFilm {
         if (len(x, y, z) > .9) { h.add(len(x, y, z) - .5, TYRE); return; }
         if (steer != 0) { double c = Math.cos(steer), n = Math.sin(steer), u = x * c - z * n; z = x * n + z * c; x = u; }
         double r = len(x, y);
-        h.add(Math.max(box(r, z, .352, .115, .045), -Math.max(r - .245, .045 - z)), TYRE);
-        h.add(pull(r - .25, Math.abs(z - .035) - .03, .01), RIM);
+        h.add(Math.max(box(r, z, .352, .12, .045), -Math.max(r - .245, .05 - z)), TYRE);
+        h.add(pull(r - .25, Math.abs(z - .04) - .03, .01), RIM);
     }
 
-    // ---- The photo and its camera ----
-    static final double[] CAM = {-8.1608, .7972, 4.6213, .4994, -.0029, -.0074, 2548.84, 1335.766, 375.334};
-    static final double[] F, R, U;
-    static {
-        double cy = Math.cos(CAM[3]), sy = Math.sin(CAM[3]), cp = Math.cos(CAM[4]), sp = Math.sin(CAM[4]), cr = Math.cos(CAM[5]), sr = Math.sin(CAM[5]);
-        F = new double[] {cy * cp, sp, -sy * cp};
-        double[] r = {sy, 0, cy}, u = {r[1] * F[2] - r[2] * F[1], r[2] * F[0] - r[0] * F[2], r[0] * F[1] - r[1] * F[0]};
-        R = new double[3]; U = new double[3];
-        for (int i = 0; i < 3; i++) { R[i] = r[i] * cr - u[i] * sr; U[i] = r[i] * sr + u[i] * cr; }
+    // ---- The photos and their cameras ----
+    /** A photo laid over the car: the camera that took it, its colours with the lamps off, and what the lamps add. Linear light. */
+    static final class Look {
+        final double x, y, z, wide, high, u0, v0;
+        final double[] f, r = new double[3], u = new double[3];
+        final int w, h;
+        final float[][] skin, lamp;
+        /** How surely each spot is the car, and not what is behind it. */
+        final float[] sure;
+        Look(int w, int h, double stretch, double... c) {
+            this.w = w; this.h = h; x = c[0]; y = c[1]; z = c[2]; wide = c[6] * stretch; high = c[6]; u0 = c[7]; v0 = c[8];
+            double cy = Math.cos(c[3]), sy = Math.sin(c[3]), cp = Math.cos(c[4]), sp = Math.sin(c[4]), cr = Math.cos(c[5]), sr = Math.sin(c[5]);
+            f = new double[] {cy * cp, sp, -sy * cp};
+            double[] a = {sy, 0, cy}, b = {a[1] * f[2] - a[2] * f[1], a[2] * f[0] - a[0] * f[2], a[0] * f[1] - a[1] * f[0]};
+            for (int i = 0; i < 3; i++) { r[i] = a[i] * cr - b[i] * sr; u[i] = a[i] * sr + b[i] * cr; }
+            skin = new float[w * h][]; lamp = new float[w * h][]; sure = new float[w * h];
+        }
+        double across(double px, double py, double pz) { double a = px - x, b = py - y, c = pz - z; return u0 + wide * (a * r[0] + b * r[1] + c * r[2]) / (a * f[0] + b * f[1] + c * f[2]); }
+        double down(double px, double py, double pz) { double a = px - x, b = py - y, c = pz - z; return v0 - high * (a * u[0] + b * u[1] + c * u[2]) / (a * f[0] + b * f[1] + c * f[2]); }
     }
     static final int PW = 1713, PH = 672;
-    /** The car's colours with its lamps off, and what the lamps add. Linear light. */
-    static float[][] skin = new float[PH * PW][], lamp = new float[PH * PW][];
-    /** How surely each spot of the photo is the car, and not what is behind it. */
-    static float[] sure = new float[PH * PW];
+    static final double[] CAM = {-8.45982, .80879, 4.72999, .48239, .00321, -.00718, 2650.889, 1366.0441, 355.8639};
+    static final Look SIDE = new Look(PW, PH, 1, CAM), FACE = new Look(1600, 900, 1.22313, -7.46812, .91342, .00021, -.00029, -.01305, -.00184, 2500.188, 797, 450);
+    static final double[] F = SIDE.f, R = SIDE.r, U = SIDE.u;
 
     static final double[] OUTLINE = {770, 420, 776, 392, 790, 340, 795, 318, 803, 290, 812, 279, 832, 276, 842, 266, 862, 260, 930, 252, 976, 243, 981, 236, 981, 215, 990, 208, 1003, 207, 1030, 180, 1050, 158, 1088, 122, 1096, 114, 1107, 110, 1180, 100, 1250, 95, 1330, 91, 1400, 91, 1420, 93, 1500, 109, 1560, 123, 1612, 139, 1622, 148, 1635, 170, 1650, 210, 1660, 248, 1668, 262, 1676, 300, 1680, 340, 1681, 390, 1678, 440, 1668, 468, 1666, 500, 1660, 530, 1652, 550, 1640, 562, 1620, 568, 1600, 566, 1585, 555, 1572, 530, 1566, 512, 1500, 524, 1444, 536, 1395, 541, 1388, 541, 1380, 570, 1365, 595, 1345, 612, 1320, 623, 1290, 626, 1260, 623, 1235, 612, 1215, 595, 1200, 575, 1192, 562, 1140, 563, 1060, 556, 970, 553, 960, 580, 940, 592, 900, 597, 850, 592, 830, 580, 812, 556, 800, 530, 796, 518, 780, 508, 771, 490, 768, 450};
     static final double[] SCREEN = {1092, 124, 1397, 109, 1368, 222, 1345, 236, 990, 238}, WIN1 = {1428, 121, 1499, 133, 1508, 245, 1413, 245, 1411, 185}, WIN2 = {1517, 136, 1575, 150, 1587, 245, 1530, 245}, WIN3 = {1601, 158, 1624, 164, 1649, 241, 1620, 240}, MIRR = {1398, 225, 1420, 215, 1424, 195, 1438, 190, 1488, 190, 1500, 200, 1504, 220, 1502, 240, 1480, 249, 1400, 250};
@@ -95,7 +105,9 @@ public class MakeFilm {
 
     static double gauss(double x, double y, double sx, double sy) { return Math.exp(-(x * x / (sx * sx) + y * y / (sy * sy))); }
 
-    static void load(String file) throws IOException {
+    static void side(String file) throws IOException {
+        float[][] skin = SIDE.skin, lamp = SIDE.lamp;
+        float[] sure = SIDE.sure;
         BufferedImage im = ImageIO.read(new File(file));
         boolean[] in = new boolean[PW * PH];
         int[] from = new int[PW * PH];
@@ -109,8 +121,6 @@ public class MakeFilm {
                 double d = Math.min(len((x - f[0]) / 1.5, y - f[1]) / f[2], len((x - f[0]) / 5.5, (y - f[1]) * 1.3) / f[2] + 2);
                 double most = .035 + .06 * step(8, 14, d) + 2 * step(13, 24, d), l = Math.max(v[0], Math.max(v[1], v[2]));
                 if (l > most) for (int q = 0; q < 3; q++) v[q] *= most / l;
-                double round = len(x - f[0], y - f[1]) / f[2], lens = step(11, 9.5, round);
-                if (lens > 0) for (int q = 0; q < 3; q++) v[q] = (float) mix(v[q], .03 + .16 * gauss(x - f[0] + 3, y - f[1] + 3, 4, 3) + .07 * step(6.5, 9, round), lens);
                 double g = 9 * gauss(x - f[0], y - f[1], 8 * f[2], 8 * f[2]) + .5 * gauss(x - f[0], y - f[1], 26 * f[2], 13 * f[2]);
                 e[0] += g; e[1] += g * .97; e[2] += g * .9;
             }
@@ -132,43 +142,89 @@ public class MakeFilm {
             sure[k] = (float) step(-1, -5, edge0);
             if (edge0 < -2) { in[k] = true; from[k] = k; next.add(k); }
         }
-        // Outside of the car its own edge goes on.
+        spread(SIDE, in, from, next);
+    }
+
+    /** The picture from straight ahead. The wall behind the car is plain and light, which tells the two apart. */
+    static void face(String file) throws IOException {
+        BufferedImage im = ImageIO.read(new File(file));
+        int W = FACE.w, H = FACE.h;
+        boolean[] wall = new boolean[W * H], in = new boolean[W * H];
+        int[] from = new int[W * H];
+        ArrayDeque<Integer> next = new ArrayDeque<>();
+        for (int i = 0; i < W; i++) { wall[i] = true; next.add(i); }
         while (!next.isEmpty()) {
-            int k = next.poll(), i = k % PW, j = k / PW;
+            int k = next.poll(), i = k % W, j = k / W;
             for (int[] d : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
-                int x = i + d[0], y = j + d[1], n = y * PW + x;
-                if (x < 0 || y < 0 || x >= PW || y >= PH || in[n]) continue;
+                int x = i + d[0], y = j + d[1], n = y * W + x;
+                if (x < 0 || y < 0 || x >= W || y >= H || wall[n]) continue;
+                int c = im.getRGB(x, y), a = c >> 16 & 255, b = c >> 8 & 255, e = c & 255, most = Math.max(a, Math.max(b, e)), least = Math.min(a, Math.min(b, e));
+                if (most - least < 16 && least > (y > 735 ? 110 : 185)) { wall[n] = true; next.add(n); }
+            }
+        }
+        // Steps from the wall, up to 12.
+        int[] deep = new int[W * H];
+        Arrays.fill(deep, 12);
+        for (int k = 0; k < wall.length; k++) if (wall[k]) { deep[k] = 0; next.add(k); }
+        while (!next.isEmpty()) {
+            int k = next.poll(), i = k % W, j = k / W;
+            for (int[] d : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) { int x = i + d[0], y = j + d[1], n = y * W + x; if (x >= 0 && y >= 0 && x < W && y < H && deep[n] > deep[k] + 1) { deep[n] = deep[k] + 1; next.add(n); } }
+        }
+        for (int j = 0; j < H; j++) for (int i = 0; i < W; i++) {
+            int k = j * W + i, c = im.getRGB(i, j);
+            float[] v = {lin(c >> 16 & 255), lin(c >> 8 & 255), lin(c & 255)}, e = new float[3];
+            double x = i + .5, y = j + .5, m = Math.abs(x - 797), l = .3 * v[0] + .6 * v[1] + .1 * v[2]; // Both halves are alike.
+            double g = 9 * gauss(m - 373.5, y - 563, 15, 12) + .5 * gauss(m - 373.5, y - 563, 48, 22);
+            double lens = poly(FACELENS, m, y);
+            if (lens < 0) { g += (6 * gauss(m - 333, y - 392, 24, 15) + 3.5 * gauss(m - 384, y - 394, 14, 12) + 1.5 * l + .05) * step(0, -5, lens); for (int q = 0; q < 3; q++) v[q] *= .7; }
+            e[0] = (float) g; e[1] = (float) (g * .97); e[2] = (float) (g * .92);
+            // The seats and the rear window stay in the dark.
+            double glass = poly(FACESCREEN, m, y), dim = mix(.45, 1, step(-2, 2, glass)), most = glass < 0 ? .045 : 9, top = Math.max(v[0], Math.max(v[1], v[2])) * dim;
+            if (top > most) dim *= most * (1 + .5 * (1 - most / top)) / top;
+            for (int q = 0; q < 3; q++) v[q] *= dim;
+            FACE.skin[k] = v; FACE.lamp[k] = e;
+            FACE.sure[k] = (float) step(2, 7, deep[k]);
+            if (deep[k] > 3) { in[k] = true; from[k] = k; next.add(k); }
+        }
+        spread(FACE, in, from, next);
+    }
+    /** The right half, measured from the middle. */
+    static final double[] FACELENS = {278, 352, 406, 345, 423, 363, 443, 398, 426, 408, 401, 413, 269, 436}, FACESCREEN = {-9, 140, 271, 145, 345, 297, -9, 297};
+
+    /** Outside of the car its own edge goes on. */
+    static void spread(Look l, boolean[] in, int[] from, ArrayDeque<Integer> next) {
+        while (!next.isEmpty()) {
+            int k = next.poll(), i = k % l.w, j = k / l.w;
+            for (int[] d : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                int x = i + d[0], y = j + d[1], n = y * l.w + x;
+                if (x < 0 || y < 0 || x >= l.w || y >= l.h || in[n]) continue;
                 in[n] = true; from[n] = from[k]; next.add(n);
             }
         }
-        float[][] s = skin.clone();
-        for (int k = 0; k < s.length; k++) skin[k] = s[from[k]];
+        float[][] s = l.skin.clone();
+        for (int k = 0; k < s.length; k++) l.skin[k] = s[from[k]];
     }
     static double GLASS = .3;
     static float lin(int c) { return (float) Math.pow(c / 255.0, 2.2); }
 
-    static double sure(double x, double y, double z) {
-        double a = x - CAM[0], b = y - CAM[1], c = z - CAM[2], f = a * F[0] + b * F[1] + c * F[2];
-        return sure[(int) clamp(CAM[8] - CAM[6] * (a * U[0] + b * U[1] + c * U[2]) / f, 0, PH - 1) * PW + (int) clamp(CAM[7] + CAM[6] * (a * R[0] + b * R[1] + c * R[2]) / f, 0, PW - 1)];
-    }
+    static double sure(Look l, double x, double y, double z) { return l.sure[(int) clamp(l.down(x, y, z), 0, l.h - 1) * l.w + (int) clamp(l.across(x, y, z), 0, l.w - 1)]; }
 
-    /** Adds what the photo shows at a point of the car, times w. */
-    static void photo(double x, double y, double z, double w, double lamps, double[] out) {
-        double a = x - CAM[0], b = y - CAM[1], c = z - CAM[2], f = a * F[0] + b * F[1] + c * F[2];
-        double u = CAM[7] + CAM[6] * (a * R[0] + b * R[1] + c * R[2]) / f - .5, v = CAM[8] - CAM[6] * (a * U[0] + b * U[1] + c * U[2]) / f - .5;
-        u = clamp(u, 0, PW - 1.01); v = clamp(v, 0, PH - 1.01);
-        int i = (int) u, j = (int) v, k = j * PW + i;
+    /** Adds what a photo shows at a point of the car, times w. */
+    static void photo(Look l, double x, double y, double z, double w, double lamps, double[] out) {
+        double u = clamp(l.across(x, y, z) - .5, 0, l.w - 1.01), v = clamp(l.down(x, y, z) - .5, 0, l.h - 1.01);
+        int i = (int) u, j = (int) v, k = j * l.w + i, d = l.w;
         double p = u - i, q = v - j;
+        float[][] a = l.skin, b = l.lamp;
         for (int n = 0; n < 3; n++) {
-            out[n] += w * CAR * ((skin[k][n] * (1 - p) + skin[k + 1][n] * p) * (1 - q) + (skin[k + PW][n] * (1 - p) + skin[k + PW + 1][n] * p) * q);
-            out[n] += w * lamps * ((lamp[k][n] * (1 - p) + lamp[k + 1][n] * p) * (1 - q) + (lamp[k + PW][n] * (1 - p) + lamp[k + PW + 1][n] * p) * q);
+            out[n] += w * CAR * ((a[k][n] * (1 - p) + a[k + 1][n] * p) * (1 - q) + (a[k + d][n] * (1 - p) + a[k + d + 1][n] * p) * q);
+            if (lamps > 0) out[n] += w * lamps * ((b[k][n] * (1 - p) + b[k + 1][n] * p) * (1 - q) + (b[k + d][n] * (1 - p) + b[k + d + 1][n] * p) * q);
         }
     }
     static double CAR = .85;
 
     /** How well the photo shows a point of the resting car: 0 when it is hidden or turned away. */
-    static double seen(double x, double y, double z, double nx, double ny, double nz, double low, double high, Hit h) {
-        double a = CAM[0] - x, b = CAM[1] - y, c = CAM[2] - z, l = len(a, b, c), w = step(low, high, (a * nx + b * ny + c * nz) / l);
+    static double seen(Look look, double x, double y, double z, double nx, double ny, double nz, double low, double high, Hit h) {
+        double a = look.x - x, b = look.y - y, c = look.z - z, l = len(a, b, c), w = step(low, high, (a * nx + b * ny + c * nz) / l);
         if (w <= 0) return 0;
         a /= l; b /= l; c /= l;
         double near = 1;
@@ -218,18 +274,24 @@ public class MakeFilm {
         }
         double[] o = r.c;
         o[0] = o[1] = o[2] = 0;
-        double one = seen(cx, cy, cz, kx, ky, kz, .06, m == TYRE || m == RIM ? .2 : .42, h), two = one > .999 ? 0 : (1 - one) * seen(cx, cy, -cz, kx, ky, -kz, .02, .2, h), rest;
+        double one = seen(SIDE, cx, cy, cz, kx, ky, kz, .06, m == TYRE || m == RIM ? .2 : .42, h), two = one > .999 ? 0 : (1 - one) * seen(SIDE, cx, cy, -cz, kx, ky, -kz, .02, .2, h), rest;
         // On the far side the edge of the car is hard to tell from the wall, and the near side shows it better.
-        if (cz < 0 && one > 0) { double keep = m == MIRROR ? 0 : sure(cx, cy, cz) * (1 - p.turn * (cy < 1.12 ? step(-.42, -.5, cz) : step(0, .06, -cz - mix(.69, .54, (cy - 1.2) / .48)))); if (keep < 1) { one *= keep; two = (1 - one) * seen(cx, cy, -cz, kx, ky, -kz, .02, .2, h); } }
+        if (cz < 0 && one > 0) { double keep = m == MIRROR ? 0 : sure(SIDE, cx, cy, cz) * (1 - p.turn * step(-.42, -.5, cz)); if (keep < 1) { one *= keep; two = (1 - one) * seen(SIDE, cx, cy, -cz, kx, ky, -kz, .02, .2, h); } }
         rest = 1 - one - two;
         double lamps = p.lamps * (cy < .75 ? step(-1.76, -1.82, cx) : 1); // The fog lamps end where the wheel arch starts.
-        if (one > 0) photo(cx, cy, cz, one, lamps, o);
-        if (two > 0) photo(cx, cy, -cz, two, lamps, o);
+        // As it turns, the picture from straight ahead takes over wherever that shows the car better.
+        double ahead = p.turn <= 0 ? 0 : (cx < -2 && Math.abs(cz) < .28 && cy > .35 && cy < .5 ? step(.46, .54, p.turn) : step(.12, .8, p.turn)) * // The writing on the plate changes at once.
+             seen(FACE, cx, cy, cz, kx, ky, kz, .12, .4, h), stay;
+        if (ahead > 0) ahead *= sure(FACE, cx, cy, cz);
+        stay = 1 - ahead; one *= stay; two *= stay; rest *= stay;
+        if (ahead > 0) photo(FACE, cx, cy, cz, ahead, lamps, o);
+        if (one > 0) photo(SIDE, cx, cy, cz, one, lamps, o);
+        if (two > 0) photo(SIDE, cx, cy, -cz, two, lamps, o);
         if (rest > 0) { // Nobody has seen this. It is black, with a little light from above.
             double g = (m == BODYWORK || m == MIRROR ? .006 : .003) * (.6 + Math.max(0, ny));
             o[0] += rest * g; o[1] += rest * g * 1.15; o[2] += rest * g * 1.3;
         }
-        for (int i = 0; i < 3; i++) o[i] = (m == TYRE ? Math.min(o[i], mix(1, .022, p.turn)) : m == BODYWORK && cx > 1.6 && cy < .6 ? Math.min(o[i], .01) : o[i]) * p.lit;
+        for (int i = 0; i < 3; i++) o[i] *= p.lit;
     }
 
     static void trace(Pose p, double dx, double dy, double dz, Ray r) {
@@ -359,7 +421,7 @@ public class MakeFilm {
             ImageWriteParam q = w.getDefaultWriteParam();
             q.setCompressionMode(ImageWriteParam.MODE_EXPLICIT); q.setCompressionQuality(i < 2 ? .85f : Float.parseFloat(s[4]));
             ((javax.imageio.plugins.jpeg.JPEGImageWriteParam) q).setOptimizeHuffmanTables(true);
-            try (javax.imageio.stream.ImageOutputStream o = ImageIO.createImageOutputStream(all)) { w.setOutput(o); w.write(null, new IIOImage(ImageIO.read(i < 0 ? new File(s[0]) : new File(s[2], String.format("%03d.png", i))), null, null), q); }
+            try (javax.imageio.stream.ImageOutputStream o = ImageIO.createImageOutputStream(all)) { w.setOutput(o); w.write(null, new IIOImage(ImageIO.read(i < 0 ? new File(s[0].split(",")[0]) : new File(s[2], String.format("%03d.png", i))), null, null), q); }
             w.dispose();
             out.writeInt(all.size());
         }
@@ -370,7 +432,7 @@ public class MakeFilm {
 
     /** look <file.png> <width> <samples> <lamps> <time>... : a few moments beside each other. */
     public static void main(String[] s) throws Exception {
-        if (!s[1].equals("pack")) load(s[0]);
+        if (!s[1].equals("pack")) { String[] both = s[0].split(","); side(both[0]); face(both[1]); }
         if (s[1].equals("shoot")) { shoot(s); return; }
         if (s[1].equals("pack")) { pack(s); return; }
         int W = Integer.parseInt(s[3]), n = Integer.parseInt(s[4]), k = s.length - 6, cols = k > 1 ? 2 : 1;

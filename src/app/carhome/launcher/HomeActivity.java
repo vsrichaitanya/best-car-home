@@ -649,10 +649,10 @@ public class HomeActivity extends Activity {
         int w = grid.at[Logic.CAR][2], h = grid.at[Logic.CAR][3], top = (h - 262) / 2;
         calm = panel(Logic.CAR);
         ((GradientDrawable) calm.getBackground()).setColor(p.alert);
-        FrameLayout b = button(calm, "Calm down. Take a deep breath and ride slow. Tap to close", 0, 0, w, h, () -> { DriveService.speeding.dismiss(SystemClock.elapsedRealtime()); showCar(); });
-        text(b, "Calm down", 8, top, w - 16, 100, 84, figures, Color.WHITE, Gravity.CENTER);
-        text(b, "Take a deep breath", 8, top + 108, w - 16, 42, 34, bold, Color.WHITE, Gravity.CENTER);
-        text(b, "and ride slow", 8, top + 150, w - 16, 42, 34, bold, Color.WHITE, Gravity.CENTER);
+        FrameLayout b = button(calm, "Calm down. nana phone ki velthai messages ani. Tap to close", 0, 0, w, h, () -> { DriveService.speeding.dismiss(SystemClock.elapsedRealtime()); showCar(); });
+        text(b, "CALM DOWN", 8, top, w - 16, 100, 74, figures, Color.WHITE, Gravity.CENTER);
+        text(b, "nana phone ki velthai", 8, top + 110, w - 16, 40, 32, bold, Color.WHITE, Gravity.CENTER);
+        text(b, "messages ani", 8, top + 150, w - 16, 40, 32, bold, Color.WHITE, Gravity.CENTER);
         calmSpeed = text(b, "", 8, top + 216, w - 16, 40, 30, medium, Color.WHITE, Gravity.CENTER);
         calm.setVisibility(View.GONE);
         calmOn = false;

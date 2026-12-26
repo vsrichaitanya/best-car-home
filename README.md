@@ -115,7 +115,7 @@ You need the Android SDK (platform 36) and JDK 21.
 
 - `./build.sh` makes a test version without Gradle, and `./gradlew assembleRelease` an unsigned release.
 - `./test.sh` checks the rules.
-- `film/MakeFilm.java` makes the welcome film out of one photo and packs it into `res/raw/film.bin`. How to run it is written at its top. The photo isn't in this folder.
+- `film/MakeFilm.java` makes the welcome film out of two photos and packs it into `res/raw/film.bin`. How to run it is written at its top. The photos aren't in this folder.
 - `./preview.sh` draws the screen at 15 display sizes without a device.
 
 To show figures from Fuel Log in your own build, sign both apps with the same key.
@@ -126,7 +126,7 @@ Weather and air quality data by [Open-Meteo.com](https://open-meteo.com/), licen
 
 Android Auto and its logo are trademarks of Google LLC. Apple and CarPlay are trademarks of Apple Inc. This app is not made or approved by Google or Apple. Logo outline from [Simple Icons](https://simpleicons.org/).
 
-The photo of the car in the welcome film (`res/raw/film.bin` and `docs/welcome.png`) belongs to Mahindra & Mahindra Ltd., and so do the names and logos on it. The MIT licence doesn't cover it. This app is not made or approved by Mahindra. To publish an app without it, make a film of your own photo.
+The photos of the car in the welcome film (`res/raw/film.bin` and `docs/welcome.png`) belong to Mahindra & Mahindra Ltd., and so do the names and logos on it. The MIT licence doesn't cover them. This app is not made or approved by Mahindra. To publish an app without it, make a film of your own photo.
 
 Speed and distance come from GPS and fuel figures are estimates. Trust your car's own instruments, and don't use the display while driving.
 
