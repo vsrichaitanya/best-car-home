@@ -19,6 +19,7 @@ A free, fast home screen for aftermarket Android car displays. It is about 120 K
 - Four buttons you can point at any app: hold one to change it
 - Your car's shape and colour, or your own picture
 - Six themes, each light by day and dark by night: Classic, Midnight, Mono, Sport, Sunset and Aurora
+- A picture of the car when the display starts, which greets you by name and blinks its headlights
 - An optional spoken welcome when the car starts
 
 Car Home works by itself. If you also want fuel figures on it, install **[Fuel Log](https://github.com/mrtanmaypandey/fuel-log)**, a separate app. Without it, Car Home shows a clock and the distance you have driven.
@@ -64,6 +65,14 @@ Used when Open Headunit or DiPlay is installed. **Settings**, **Layout** switche
 - **All your apps** in one tile. Swipe left for more. The ones you use most come first; Settings, **Order of apps** changes that to Recent or A to Z. To hide an app, hold it. Settings, **Hide apps** shows the hidden ones, and a tap brings one back. Only apps opened from Car Home are counted.
 
 The place on the map comes from the display's own location, because neither app passes on the phone's. Its name needs internet and the display's place service; without them you see the coordinates.
+
+## Start-up picture
+
+When the display starts, the car appears with a greeting, its headlights blink, the screen goes dark, and Car Home shows. It takes five seconds, and a tap skips it. If Android Auto comes in between, it begins again afterwards. It doesn't show while driving.
+
+![Start-up picture](docs/start.jpg)
+
+Settings, **Start-up picture** has your name, a switch to turn it off, and **Try it**. The name stays on the display.
 
 ## Themes
 

@@ -242,6 +242,22 @@ public class LogicTest {
         Room r = new Room(); r.app = true; r.run(60000); assertEquals("always said to play", "", r.did);
         assertTrue(Logic.passesOn("com.android.bluetooth")); assertTrue(Logic.passesOn("com.syu.bt")); assertTrue(Logic.passesOn("com.ts.BTMusic")); assertFalse(Logic.passesOn("com.google.android.youtube")); assertFalse(Logic.passesOn("com.btv.app"));
     }
+    @Test public void openingPicture() {
+        assertEquals("black at first", 1, Logic.Reel.dark(0), 0); assertEquals(0, Logic.Reel.dark(1000), 0); assertEquals(0, Logic.Reel.lamps(1400), 0);
+        int blinks = 0; boolean was = false;
+        for (long t = 0; t <= Logic.Reel.END; t += 10) {
+            boolean on = Logic.Reel.lamps(t) > .5; if (on && !was) blinks++; was = on;
+            assertTrue("lit only while it can be seen", t < 1500 ? Logic.Reel.lamps(t) == 0 : true);
+            assertTrue("" + t, Logic.Reel.dark(t) >= 0 && Logic.Reel.dark(t) <= 1);
+        }
+        assertEquals(3, blinks); assertEquals("black before the home screen", 1, Logic.Reel.dark(4400), 0); assertEquals(1, Logic.Reel.dark(Logic.Reel.HOME), 0); assertEquals("nothing is left", 0, Logic.Reel.dark(Logic.Reel.END), 0);
+    }
+    @Test public void whenThePictureShows() {
+        long now = 1_800_000_000_000L, min = 60000;
+        assertTrue("the display started", Logic.opening(true, false, 20000, now, now - 1000)); assertTrue("just installed", Logic.opening(false, true, 900 * min, now, now - 1000));
+        assertTrue("sleeps, and closes its apps", Logic.opening(false, false, 900 * min, now, now - 30 * min)); assertTrue("the clock is behind", Logic.opening(false, false, 900 * min, now, now + min));
+        assertTrue("displays that don't count their starts", Logic.opening(false, false, 30000, now, now - 1000)); assertFalse("closed by Android during a drive", Logic.opening(false, false, 40 * min, now, now - 20000));
+    }
     static String turn(int kind, int side) { return Logic.Turn.of(300, kind, side, -1, "", -1, "").what(); }
     @Test public void nextTurnInWords() {
         assertEquals("Turn left", turn(4, 1)); assertEquals("Turn right", turn(4, 2)); assertEquals("Turn", turn(4, 3)); assertEquals("Turn", turn(4, 0));

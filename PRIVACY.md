@@ -12,7 +12,7 @@ Car Home has no accounts, ads, analytics or crash reporting. The developer recei
 - **Apple CarPlay:** if you use the app DiPlay, Car Home sees only whether it is connected and which song plays, and only with notification access. DiPlay is made by another developer.
 - **Your apps:** how often and when you open an app from Car Home is counted on the display, to put the ones you use first. It is not sent.
 - **Pictures and sounds** you choose are copied into the app and stay on the display.
-- Trip distance, places, and settings are stored only on the display.
+- Trip distance, places, your name if you add it, and settings are stored only on the display.
 
 ## Deleting your data
 

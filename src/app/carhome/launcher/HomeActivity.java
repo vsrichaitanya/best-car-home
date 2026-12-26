@@ -116,6 +116,9 @@ public class HomeActivity extends Activity {
     /** Keeps Car Home in front while the display starts. */
     private final Logic.Start start = new Logic.Start();
     private long nextQuestion, dark = -1;
+    /** The picture at the start, and until when it may still begin: something else can be in front first. */
+    private Opening opening;
+    private long openBy = -1;
 
     // ---- Life ----
     @Override protected void onCreate(Bundle state) {
@@ -150,7 +153,10 @@ public class HomeActivity extends Activity {
         f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         f.addAction(Intent.ACTION_SCREEN_ON);
         if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(power, f, Context.RECEIVER_NOT_EXPORTED); else registerReceiver(power, f);
-        if (state == null) homeFirst();
+        if (state == null) {
+            homeFirst();
+            if (starts()) openBy = SystemClock.elapsedRealtime() + 180000;
+        }
         Welcome.maybe(getApplicationContext());
         new File(getFilesDir(), "opening.jpg").delete(); // From a version that had a welcome animation.
     }
@@ -160,9 +166,45 @@ public class HomeActivity extends Activity {
         @Override public void onReceive(Context c, Intent i) {
             long now = SystemClock.elapsedRealtime();
             if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) dark = now;
-            else if (dark >= 0 && now - dark > 60000) homeFirst();
+            else if (dark >= 0 && now - dark > 60000) {
+                homeFirst();
+                openBy = now + 180000;
+                if (visible) open();
+            }
         }
     };
+
+    private boolean starts() {
+        int boot = Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, 0);
+        android.content.SharedPreferences s = Store.prefs(this);
+        boolean starts = Logic.opening(s.getInt("opening boot", -1) != boot, !version().equals(s.getString("opening version", "")), SystemClock.elapsedRealtime(), Store.now(), s.getLong("alive", 0));
+        s.edit().putInt("opening boot", boot).putString("opening version", version()).apply();
+        return starts;
+    }
+
+    /** Shows the picture if it is due. Not while driving, in case the display starts late. */
+    private void open() {
+        boolean due = openBy > SystemClock.elapsedRealtime() && Store.prefs(this).getBoolean("start picture", true) && DriveService.kmh < 5;
+        closeOpening();
+        if (!due) { openBy = -1; return; }
+        opening = Opening.of(this, Store.prefs(this).getString("name", ""), this::seen);
+        if (opening == null) { openBy = -1; return; }
+        frame.addView(opening, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        main.postDelayed(ends, 9000); // Whatever happens, the home screen shows.
+    }
+
+    private final Runnable ends = this::seen;
+
+    private void seen() {
+        openBy = -1;
+        closeOpening();
+    }
+
+    private void closeOpening() {
+        main.removeCallbacks(ends);
+        if (opening != null) frame.removeView(opening);
+        opening = null;
+    }
 
     private void homeFirst() {
         if (!phoneApp || !Store.prefs(this).getBoolean("home first", true)) return;
@@ -240,10 +282,13 @@ public class HomeActivity extends Activity {
         if (!fuelLog) DriveService.log(this).forgetBefore(Store.now() - 40 * 86400000L);
         main.removeCallbacks(everySecond);
         main.post(everySecond);
+        if (openBy >= 0) open();
     }
 
     @Override protected void onPause() {
         visible = false;
+        if (opening != null && opening.time() > Logic.Reel.DARK) openBy = -1; // Seen. Cut short by Android Auto, it begins again afterwards.
+        closeOpening();
         DriveService.onChange = null;
         main.removeCallbacks(everySecond);
         if (!oneSound()) media.stop(); // Otherwise it goes on listening behind the other app.
@@ -278,7 +323,7 @@ public class HomeActivity extends Activity {
 
     private boolean located() { return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED; }
 
-    @Override public void onBackPressed() { closeSheet(); }
+    @Override public void onBackPressed() { if (opening != null) seen(); else closeSheet(); }
 
     private final Runnable everySecond = new Runnable() {
         @Override public void run() {
@@ -692,6 +737,7 @@ public class HomeActivity extends Activity {
 
         frame.removeAllViews();
         frame.addView(root, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (opening != null) frame.addView(opening, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         if (!simple) gauge.driving(DriveService.trip.mode == Logic.Trip.DRIVE, false);
         showCar();
         showWeather();
@@ -1478,6 +1524,7 @@ public class HomeActivity extends Activity {
             openSettings();
         });
         if (phoneApp) setting(list, "Android Auto", "Song names and directions from the phone", "How to", this::openPhoneHelp);
+        setting(list, "Start-up picture", "Your name, and the car with its headlights", Store.prefs(this).getBoolean("start picture", true) ? "On" : "Off", this::openStart);
         setting(list, "Welcome voice", "Plays once when the car starts", new String[] {"Off", "Spoken", "Your recording"}[Welcome.choice(this)], this::openVoice);
         setting(list, "About and privacy", "Version " + version(), "Open", this::openAbout);
         list.setMinimumHeight(px(settingY));
@@ -1585,6 +1632,31 @@ public class HomeActivity extends Activity {
         View v = new View(this);
         v.setBackgroundColor(p.accent);
         put(in, v, x, y, w, 6);
+    }
+
+    private void openStart() {
+        FrameLayout s = openSheet("Start-up picture"), list = new FrameLayout(this);
+        settingY = 0;
+        boolean on = Store.prefs(this).getBoolean("start picture", true);
+        String name = Store.prefs(this).getString("name", "");
+        setting(list, "Your name", name.isEmpty() ? "It says only \u201cHi\u201d until you add it" : "Stays on this display", name.isEmpty() ? "Add" : name, this::askName);
+        setting(list, "Show it", "Five seconds, when the display starts. A tap skips it", on ? "On" : "Off", () -> { Store.prefs(this).edit().putBoolean("start picture", !on).apply(); openStart(); });
+        if (on) setting(list, "Try it", "See it now", "Play", () -> { openBy = SystemClock.elapsedRealtime() + 1000; open(); });
+        put(s, list, 0, 98, grid.at[Logic.SHEET][2], grid.at[Logic.SHEET][3] - 98);
+    }
+
+    private void askName() {
+        android.widget.EditText e = new android.widget.EditText(this);
+        e.setSingleLine(true);
+        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        e.setFilters(new android.text.InputFilter[] {new android.text.InputFilter.LengthFilter(20)});
+        e.setText(Store.prefs(this).getString("name", ""));
+        FrameLayout f = new FrameLayout(this);
+        f.setPadding(px(32), px(16), px(32), 0);
+        f.addView(e);
+        new android.app.AlertDialog.Builder(this, p.light ? android.R.style.Theme_Material_Light_Dialog_Alert : android.R.style.Theme_Material_Dialog_Alert).setTitle("Your name").setView(f)
+            .setPositiveButton("Save", (d, i) -> { Store.prefs(this).edit().putString("name", e.getText().toString().trim()).apply(); openStart(); })
+            .setNegativeButton("Cancel", null).show();
     }
 
     private void openVoice() {

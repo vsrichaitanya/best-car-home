@@ -608,6 +608,32 @@ final class Logic {
     /** Plays unless the car was off for under ten minutes. An unset clock says nothing about the gap, so it plays. */
     static boolean welcome(long now, long lastAlive) { return lastAlive == 0 || now < lastAlive || now - lastAlive >= 10 * 60000L; }
 
+    /**
+     * Whether Car Home was opened because the display started, and not because Android closed it for a while. Each version
+     * also shows its picture once. up: time since the display started. alive: when Car Home last ran.
+     */
+    static boolean opening(boolean newBoot, boolean newVersion, long up, long now, long alive) {
+        return newBoot || newVersion || up < 120000 || now < alive || now - alive > 120000;
+    }
+
+    /** The picture at the start, in milliseconds: it appears, the headlights blink twice and stay on, it goes dark, and the home screen shows. */
+    static final class Reel {
+        static final long HOME = 4500, END = 5000, DARK = 3500;
+        private static final long[] ON = {1500, 2050, 2600}, OFF = {1780, 2330, 9999};
+        private Reel() {}
+
+        private static float part(long t, long from, long to) { return Math.max(0, Math.min(1, (float) (t - from) / (to - from))); }
+
+        /** How black it is: 1 hides everything. */
+        static float dark(long t) { return t < DARK ? 1 - part(t, 0, 600) : t < HOME ? part(t, DARK, 4300) : 1 - part(t, HOME, END); }
+
+        static float lamps(long t) {
+            float on = 0;
+            for (int i = 0; i < ON.length; i++) on = Math.max(on, Math.min(part(t, ON[i], ON[i] + 70), 1 - part(t, OFF[i], OFF[i] + 120)));
+            return on;
+        }
+    }
+
     // ---- Words ----
     /** Both times already shifted to local time, so "yesterday" changes at midnight here. */
     static String ago(long now, long then) {

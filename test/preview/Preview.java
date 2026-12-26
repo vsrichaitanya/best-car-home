@@ -18,6 +18,7 @@ public class Preview {
     static void base() {
         Context.P.m.clear();
         Context.P.m.put("set up", true);
+        Context.P.m.put("start picture", false);
         int hour = java.time.LocalTime.now().getHour();
         Context.P.m.put("day", hour >= 7 && hour < 18);
         Context.P.m.put("light", false);
@@ -136,6 +137,9 @@ public class Preview {
             base(); shot(n + "-hidden-none", z[0], z[1], "All apps", "Settings", "Hide apps, None hidden");
             base(); shot(n + "-theme", z[0], z[1], "All apps", "Settings", "Theme, Classic", "Sunset");
             base(); shot(n + "-about", z[0], z[1], "All apps", "Settings", "About and privacy, Open");
+            base(); shot(n + "-start", z[0], z[1], "All apps", "Settings", "Start-up picture, Off");
+            base(); Context.P.m.put("name", "Bartholomew Longname"); shot(n + "-start-name", z[0], z[1], "All apps", "Settings", "Start-up picture, Off", "Show it, Off");
+            opening(n, z[0], z[1]);
             base(); shot(n + "-voice", z[0], z[1], "All apps", "Settings", "Welcome voice, Off");
         }
         for (int t = part; t < Palette.NAME.length; t += parts) for (boolean day : new boolean[] {false, true}) {
@@ -150,6 +154,17 @@ public class Preview {
         }
         if (part == 0) looks();
         System.exit(bad ? 1 : 0);
+    }
+
+    /** The picture at the start with its headlights on, also without a name and with a long one, and a few moments of it. */
+    static void opening(String n, int w, int h) throws Exception {
+        for (String name : new String[] {"Asha", "", "Bartholomew Longname"}) for (int t : name.equals("Asha") && w == 1280 ? new int[] {300, 1000, 1700, 3000, 3900, 4700} : new int[] {3000}) {
+            Opening o = Opening.of(new HomeActivity(), name, null);
+            if (o == null) throw new IllegalStateException("no picture");
+            BufferedImage i = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+            o.draw(new Canvas(i.createGraphics()), w, h, t);
+            javax.imageio.ImageIO.write(i, "png", new File(out, n + "-opening" + (name.isEmpty() ? "-none" : name.length() > 9 ? "-long" : "") + (t == 3000 ? "" : "-" + t) + ".png"));
+        }
     }
 
     /** Over the limit for a few seconds. */

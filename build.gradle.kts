@@ -8,8 +8,8 @@ android {
         applicationId = "carhome.launcher"
         minSdk = 26
         targetSdk = 36
-        versionCode = 16
-        versionName = "1.0.1-auto.15"
+        versionCode = 17
+        versionName = "1.0.1-auto.16"
     }
     sourceSets.getByName("main") {
         manifest.srcFile("AndroidManifest.xml")
