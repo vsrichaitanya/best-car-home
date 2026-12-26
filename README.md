@@ -4,4 +4,4 @@
 
 Built from the main branch of this repository and signed with a test key. This is not the official Car Home, which is at https://github.com/mrtanmaypandey/car-home
 
-The photo of the car in the welcome film belongs to Mahindra & Mahindra Ltd. and is not under the MIT licence. This app is not made or approved by Mahindra.
+The photos of the car in the welcome film belong to Mahindra & Mahindra Ltd. and is not under the MIT licence. This app is not made or approved by Mahindra.
