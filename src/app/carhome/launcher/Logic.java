@@ -479,33 +479,29 @@ final class Logic {
     // ---- The welcome film ----
     /** What is on the screen at each moment, in milliseconds from its start. */
     static final class Reel {
-        /** The side with its lamps off, the same with them on, and from there the drive, 30 a second. */
-        static final int PICTURES = 88;
-        /** The side comes up out of black, the car starts to turn, it has gone past, and the launcher may come. */
-        final long side, turn, gone, end;
-
-        Reel(boolean picture) {
-            side = picture ? 3000 : 0;
-            turn = side + 2300;
-            gone = turn + (PICTURES - 1) * 1000 / 30;
-            end = gone + 350;
-        }
+        /** The photo, the same car in the dark, the same with its lamps on, and from there the drive, 30 a second. */
+        static final int PICTURES = 96;
+        /** The size of the photo. The other pictures are as wide, but show more above and below it. */
+        static final int WIDE = 1713, PHOTO = 672, HIGH = 964;
+        /** The room gets dark, the lamps come on, the car starts to turn, it has gone past, and the launcher may come. */
+        static final long NIGHT = 1700, LAMPS = 3000, TURN = 4300, GONE = TURN + (PICTURES - 2) * 1000 / 30, END = GONE + 500;
 
         private static float rise(long t, long from, long to) { float k = Math.max(0, Math.min(1, (t - from) / (float) (to - from))); return k * k * (3 - 2 * k); }
 
-        /** How bright the driver's own picture is. */
-        float opening(long t) { return rise(t, 0, 500) * (1 - rise(t, side - 450, side)); }
-        float dawn(long t) { return rise(t, side, side + 700); }
-        float lamps(long t) { return rise(t, side + 1000, side + 1250); }
-        float words(long t) { return rise(t, side + 600, side + 1200) * (1 - rise(t, turn, turn + 400)); }
-        int picture(long t) { return t < turn ? 1 : 1 + (int) ((t - turn) * 30 / 1000); }
-        /** The car leaves the frame just before it fills the screen. */
-        float fill(long t) { return rise(t, turn + 1650, turn + 2300); }
+        static float photo(long t) { return rise(t, 0, 600) * (1 - rise(t, NIGHT, NIGHT + 900)); }
+        /** The car in the dark, under the photo as that fades. */
+        static float dark(long t) { return t < NIGHT ? 0 : 1; }
+        /** A flash first, as the engine starts, then they stay on. */
+        static float lamps(long t) { return Math.max(.8f * rise(t, LAMPS, LAMPS + 70) * (1 - rise(t, LAMPS + 90, LAMPS + 200)), rise(t, LAMPS + 320, LAMPS + 560)); }
+        static float words(long t) { return rise(t, NIGHT + 600, NIGHT + 1300) * (1 - rise(t, TURN, TURN + 400)); }
+        static int picture(long t) { return t < TURN ? 2 : 2 + (int) ((t - TURN) * 30 / 1000); }
+        /** The camera moves back a little at first. */
+        static float zoom(long t) { return 1 + .06f * (1 - rise(t, 0, LAMPS)); }
 
-        /** From all of the picture inside the screen to all of the screen inside the picture. */
-        static float scale(int pw, int ph, int w, int h, float fill) {
-            float a = w / (float) pw, b = h / (float) ph, in = Math.min(a, b);
-            return in + (Math.max(a, b) - in) * fill;
+        /** Pixels of the screen for one of the photo: all of the photo is seen, and as the car comes close no edge of the screen stays black. */
+        static float scale(long t, int w, int h) {
+            float all = Math.min(w / (float) WIDE, h / (float) PHOTO), full = Math.max(all, Math.max(w / (float) WIDE, h / (float) HIGH));
+            return all + (full - all) * rise(t, TURN + 1250, TURN + 2360);
         }
     }
 

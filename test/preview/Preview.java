@@ -102,7 +102,7 @@ public class Preview {
         a.onPause();
     }
 
-    /** One moment of the welcome film, played by the app's own player. The opening picture is a file named opening.jpg where this runs. */
+    /** One moment of the welcome film, played by the app's own player. */
     static void film(String name, int w, int h, long at) throws Exception {
         Welcome.first = true;
         Context.P.m.put("hello film", true);
@@ -112,7 +112,7 @@ public class Preview {
         turn(a, w, h);
         Film f = film(a.content);
         for (int i = 0; i < 200 && !f.ready(); i++) turn(a, w, h);
-        android.os.SystemClock.on = at + (Film.picture(a).exists() ? 3000 : 0);
+        android.os.SystemClock.on = at;
         Thread.sleep(150);
         BufferedImage i = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
         a.content.paint(new Canvas(i.createGraphics()));
@@ -159,12 +159,12 @@ public class Preview {
             base(); phone(Logic.Link.ON, null); tooFast(); shot(n + "-simple-too-fast", z[0], z[1]);
             base(); Welcome.first = true; shot(n + "-hello", z[0], z[1]);
             base(); Welcome.first = true; Context.P.m.put("name", "Maximiliana Longname"); shot(n + "-hello-name", z[0], z[1]);
-            base(); film(n + "-film-1", z[0], z[1], 1800);
-            base(); Context.P.m.put("name", "Maximiliana Longname"); film(n + "-film-2", z[0], z[1], 2300);
-            base(); film(n + "-film-3", z[0], z[1], 3500);
-            base(); film(n + "-film-4", z[0], z[1], 4600);
-            base(); film(n + "-film-5", z[0], z[1], 5100);
-            base(); film(n + "-film-6", z[0], z[1], 5300);
+            base(); film(n + "-film-1", z[0], z[1], 1500);
+            base(); Context.P.m.put("name", "Maximiliana Longname"); film(n + "-film-2", z[0], z[1], 3000);
+            base(); Context.P.m.put("name", "Asha"); film(n + "-film-3", z[0], z[1], 4200);
+            base(); film(n + "-film-4", z[0], z[1], 4250); base(); film(n + "-film-5", z[0], z[1], 5300);
+            base(); film(n + "-film-6", z[0], z[1], 6300);
+            base(); film(n + "-film-7", z[0], z[1], 6900); base(); film(n + "-film-8", z[0], z[1], 7600);
             base(); Context.P.m.put("limit", 90); Context.P.m.remove("hello film"); shot(n + "-hello-settings", z[0], z[1], "All apps", "Settings", "Welcome animation, On");
             base(); shot(n + "-theme", z[0], z[1], "All apps", "Settings", "Theme, Classic", "Sunset");
             base(); shot(n + "-about", z[0], z[1], "All apps", "Settings", "About and privacy, Open");

@@ -103,26 +103,26 @@ public class LogicTest {
         assertTrue(Logic.lit(0.5, 0) > Logic.lit(0.5, 4));
     }
     @Test public void welcomeFilm() {
-        for (boolean own : new boolean[] {false, true}) {
-            Logic.Reel r = new Logic.Reel(own);
-            assertEquals(own ? 8550 : 5550, r.end);
-            int last = 1;
-            for (long t = 0; t <= r.end; t++) {
-                int n = r.picture(t);
-                assertTrue("one after the other at " + t, n == last || n == last + 1);
-                last = n;
-                for (float f : new float[] {r.opening(t), r.dawn(t), r.lamps(t), r.words(t), r.fill(t)}) assertTrue(f >= 0 && f <= 1);
-                assertTrue("never two scenes at once", r.opening(t) == 0 || r.dawn(t) == 0);
-                assertTrue("lamps after the side is up", r.lamps(t) == 0 || r.dawn(t) == 1);
-            }
-            assertEquals(0, r.opening(r.side), 0); assertEquals(1, r.lamps(r.turn), 0); assertEquals(1, r.words(r.turn), 0); assertEquals(0, r.words(r.turn + 400), 0);
-            assertTrue("all are shown", r.picture(r.gone - 1) == Logic.Reel.PICTURES - 1 && r.picture(r.gone + 1) >= Logic.Reel.PICTURES);
-            assertEquals(1, r.fill(r.gone), 0);
+        int last = 2;
+        for (long t = 0; t <= Logic.Reel.END; t++) {
+            int n = Logic.Reel.picture(t);
+            assertTrue("one after the other at " + t, n == last || n == last + 1);
+            last = n;
+            for (float f : new float[] {Logic.Reel.photo(t), Logic.Reel.dark(t), Logic.Reel.lamps(t), Logic.Reel.words(t)}) assertTrue(f >= 0 && f <= 1);
+            assertTrue("no black between the photo and the dark room", t < 600 || Logic.Reel.photo(t) == 1 || Logic.Reel.dark(t) == 1);
+            assertTrue("lamps after the photo is gone", Logic.Reel.lamps(t) == 0 || Logic.Reel.photo(t) == 0);
+            assertTrue("no words on the photo's own", Logic.Reel.words(t) == 0 || Logic.Reel.photo(t) < .3f);
         }
-        assertEquals(1, new Logic.Reel(true).opening(1500), 0);
-        // All of it on a wide and on an upright screen, then no edge left black.
-        assertEquals(720 / 496f, Logic.Reel.scale(960, 496, 1920, 720, 0), .001f); assertEquals(2, Logic.Reel.scale(960, 496, 1920, 720, 1), .001f);
-        assertEquals(.8f, Logic.Reel.scale(960, 496, 768, 964, 0), .001f); assertEquals(964 / 496f, Logic.Reel.scale(960, 496, 768, 964, 1), .001f);
+        assertEquals(7933, Logic.Reel.END);
+        assertEquals(1, Logic.Reel.photo(1500), 0); assertEquals(0, Logic.Reel.lamps(Logic.Reel.LAMPS), 0);
+        assertTrue("a flash first", Logic.Reel.lamps(3080) > .7f && Logic.Reel.lamps(3250) == 0);
+        assertEquals(1, Logic.Reel.lamps(Logic.Reel.TURN), 0); assertEquals(1, Logic.Reel.zoom(Logic.Reel.TURN), 0);
+        assertEquals(1, Logic.Reel.words(Logic.Reel.TURN), 0); assertEquals(0, Logic.Reel.words(Logic.Reel.TURN + 400), 0);
+        assertTrue("all are shown", Logic.Reel.picture(Logic.Reel.GONE - 1) == Logic.Reel.PICTURES - 1 && Logic.Reel.picture(Logic.Reel.GONE + 1) >= Logic.Reel.PICTURES);
+        // All of the photo on a wide and on an upright screen, then no edge left black.
+        assertEquals(720 / 672f, Logic.Reel.scale(0, 1920, 720), .001f); assertEquals(1920 / 1713f, Logic.Reel.scale(Logic.Reel.GONE, 1920, 720), .001f);
+        assertEquals(768 / 1713f, Logic.Reel.scale(0, 768, 964), .001f); assertEquals(1, Logic.Reel.scale(Logic.Reel.GONE, 768, 964), .001f);
+        assertEquals(1024 / 1713f, Logic.Reel.scale(0, 1024, 600), .001f); assertEquals(600 / 964f, Logic.Reel.scale(Logic.Reel.GONE, 1024, 600), .001f);
     }
 
     @Test public void welcomeVoice() {

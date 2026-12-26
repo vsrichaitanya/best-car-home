@@ -1,12 +1,13 @@
-import java.awt.image.BufferedImage; import java.io.*; import java.util.stream.*; import javax.imageio.*;
+import java.awt.image.BufferedImage; import java.io.*; import java.util.*; import java.util.stream.*; import javax.imageio.*;
 
 /**
- * Draws the welcome film: a boxy car seen from the side turns to the front, drives at the camera and past it. It is no particular car.
- * Every shape is a distance field, so every edge is round. With any JDK, from the folder above (about five minutes):
+ * Makes the welcome film out of one photo of a car seen from the front and the side. The photo is laid over a plain model of the car, seen by
+ * the camera that took it, so the car can turn to the front and drive at the screen. What the photo doesn't show comes from the other half of the car.
+ * With any JDK, from the folder above (a few minutes), and the photo as a PNG of 1713 x 672:
  *   mkdir -p build/film && javac -d build film/MakeFilm.java
- *   java -cp build MakeFilm shoot build/film 960 4 0 1
- *   java -cp build MakeFilm pack build/film res/raw/film.bin .72
- * When the number of pictures or the moment of the turn changes, change Logic.Reel too.
+ *   java -cp build MakeFilm photo.png shoot build/film 1024 4 0 1
+ *   java -cp build MakeFilm photo.png pack build/film res/raw/film.bin .72
+ * CAM and the outlines below belong to this one photo. When the number of pictures changes, change Logic.Reel too.
  */
 public class MakeFilm {
     // ---- Shapes. The car faces -x, y is up, metres. ----
@@ -18,8 +19,6 @@ public class MakeFilm {
     static double box(double x, double y, double hx, double hy, double r) { double a = Math.abs(x) - hx + r, b = Math.abs(y) - hy + r; return len(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - r; }
     static double box(double x, double y, double z, double hx, double hy, double hz, double r) { double a = Math.abs(x) - hx + r, b = Math.abs(y) - hy + r, c = Math.abs(z) - hz + r; return len(Math.max(a, 0), Math.max(b, 0), Math.max(c, 0)) + Math.min(Math.max(a, Math.max(b, c)), 0) - r; }
     static double pull(double d, double dz, double r) { double a = d + r, b = dz + r; return len(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - r; }
-    static double smin(double a, double b, double k) { double h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k / 4; }
-    static double smax(double a, double b, double k) { return -smin(-a, -b, k); }
     static double poly(double[] v, double x, double y) {
         double d = 1e9; boolean in = false;
         for (int i = 0, j = v.length - 2; i < v.length; j = i, i += 2) {
@@ -29,124 +28,173 @@ public class MakeFilm {
         }
         return (in ? -1 : 1) * Math.sqrt(d);
     }
-    static final double[] BODY = {-1.88, .37, -1.965, .46, -1.97, .66, -1.925, .74, -1.935, 1.03, -1.87, 1.1, -1.5, 1.145, -.86, 1.18, 1.9, 1.2, 1.95, 1.1, 1.95, .64, 1.985, .6, 1.985, .42, 1.88, .36};
-    static final double[] CABIN = {-1.0, 1.1, -.45, 1.655, -.33, 1.735, -.1, 1.768, 1.5, 1.775, 1.78, 1.745, 1.86, 1.66, 1.945, 1.16, 1.945, 1.1};
-    static final double FRONT = -1.28, REAR = 1.4, AXLE = .365;
-    static final int PAINT = 1, BLACK = 2, TYRE = 3, RIM = 4, CHROME = 5, STEEL = 6, MIRROR = 7, HOLE = 8, ROOFED = 9, PLATE = 10, SPARE = 11;
+    static final double[] BODY = {-1.98, .24, -2.06, .33, -2.10, .38, -2.10, .50, -2.085, .53, -2.08, .71, -2.055, .82, -2.035, .93, -1.965, 1.055, -1.93, 1.10, -1.5, 1.175, -.93, 1.235, 1.72, 1.235, 1.75, 1.1, 1.78, .6, 1.74, .36, 1.6, .3, -1.6, .3};
+    static final double[] CABIN = {-1.02, 1.1, -1.0, 1.2, -.42, 1.69, -.36, 1.735, -.2, 1.762, .6, 1.775, 1.45, 1.745, 1.56, 1.69, 1.72, 1.25, 1.72, 1.1};
+    static final double FRONT = -1.34, REAR = 1.34, AXLE = .352;
+    static final int BODYWORK = 1, TYRE = 3, RIM = 4, HOLE = 8, MIRROR = 7, WIRE = 9;
 
     static final class Hit { double d; int m; void add(double e, int n) { if (e < d) { d = e; m = n; } } }
 
-    static double cabinHalf(double y) { return .845 - .15 * clamp((y - 1.15) / .62, -.2, 1.1); }
+    static double bow(double a) { double q = Math.min(a, .92) / .86; q *= q; return .31 * q * q; }
 
-    static void car(double x, double y, double z, double roll, double steer, Hit h) {
+    static void car(double x, double y, double z, double steer, Hit h) {
         h.d = 1e9; h.m = 0;
         double s = z < 0 ? -1 : 1, a = Math.abs(z);
-        // Body, narrower at its corners.
-        double bulge = .018 * step(.6, .48, a) * step(-.85, -1.0, x);
-        double body = pull(poly(BODY, x, y - bulge), a - (.868 - .03 * step(.9, 1.2, y)), .04);
-        double corner = x < 0 ? .3 : .16;
-        body = smax(body, box(x - .005, a, 1.985, .872, corner), .05);
+        // The front is bent back towards its corners.
+        double xb = x - bow(a) * step(-1.0, -1.75, x);
+        double nose = step(-1.1, -1.6, x), half = .85 - .06 * step(1.08, 1.22, y) - .03 * step(1.3, 1.75, x) + nose * .025;
+        half += .055 * step(.8, .47, len(x - FRONT, y - AXLE)) * step(1.05, .8, y) * step(.36, .52, y); // Wider over the front wheels.
+        double body = pull(poly(BODY, xb, y), a - half, .035) * (x < -.95 && a > .3 ? .62 : .9);
         double wells = 1e9;
-        for (int i = 0; i < 2; i++) { double q = len(x - (i == 0 ? FRONT : REAR), y - AXLE); wells = Math.min(wells, Math.max(q - .455, .45 - a)); }
-        // Where the grilles sit.
-        double up = box(x + 1.95, y - .885, a, .075, .103, .555, .02), low = Math.max(box(x + 1.97, y - .568, a, .08, .083, .56, .02), (a - .52 - (y - .568) * .7) * .8);
-        double cut = Math.min(wells, Math.min(up, low));
-        double cab = pull(poly(CABIN, x, y), (a - cabinHalf(y)) * .97, .05);
-        h.add(Math.max(body, -cut), PAINT);
-        h.add(cab, ROOFED);
-        if (cut < .1) h.add(Math.max(body + .035, -wells), HOLE);
+        for (int i = 0; i < 2; i++) { double q = len(x - (i == 0 ? FRONT : REAR), y - AXLE); wells = Math.min(wells, Math.max(q - .43, .5 - a)); }
+        wells = Math.min(wells, Math.max(Math.abs(x) - 1.2, Math.max(y - .3, .2 - a)));
+        h.add(Math.max(body, -wells), BODYWORK);
+        h.add(pull(poly(CABIN, x, y), (a - (.825 - .155 * clamp((y - 1.2) / .55, -.2, 1.1))) * .97, .05), BODYWORK);
+        if (wells < .1) h.add(Math.max(body + .1, wells - .02), HOLE);
         if (h.d > .7) return;
-        if (x < -1.7) {
-            double g = Math.abs(((y - .8) / .042 - Math.floor((y - .8) / .042)) - .5) * .042;
-            double bar = box(x + 1.927, g, .012, .0075, .003);
-            double gap = Math.abs((a / .185 - Math.floor(a / .185)) - .5) * .185;
-            h.add(Math.max(Math.max(Math.max(bar, a - .545), Math.abs(y - .885) - .09), .006 - (.0925 - gap)), CHROME);
-            double fr = Math.abs(box(y - .885, a, .108, .56, .03)) - .007;
-            h.add(pull(fr, Math.abs(x + 1.93) - .02, .004), CHROME);
-            double g2 = Math.abs(((y - .5) / .05 - Math.floor((y - .5) / .05)) - .5) * .05;
-            h.add(Math.max(Math.max(box(x + 1.95, g2, .012, .008, .003), Math.abs(y - .568) - .075), a - .5 - (y - .568) * .7), STEEL);
-            h.add(box(x + 1.965, y - .452, a, .035, .03, .5 - (y - .45) * .6, .012), STEEL);
-            h.add(box(x + 1.995, y - .475, a, .014, .058, .25, .008), PLATE);
-        }
-        // Black round the wheels, along the doors and under them.
-        for (int i = 0; i < 2; i++) {
-            double wx = i == 0 ? FRONT : REAR, q = len(x - wx, y - AXLE);
-            if (Math.abs(q - .47) < .3) h.add(Math.max(pull(Math.abs(q - .478) - .034, Math.abs(a - .845) - .055, .014), .35 - y), BLACK);
-        }
-        h.add(box(x - .06, y - 1.0, a - .85, .97, .014, .022, .006), BLACK);
-        h.add(box(x - .06, y - .43, a - .85, .86, .075, .032, .015), BLACK);
-        h.add(box(x - .06, y - .315, a - .885, .8, .022, .075, .014), BLACK);
-        h.add(box(x - .19, y - 1.0, a - .866, .085, .027, .03, .014), BLACK);
-        h.add(box(x - .93, y - 1.0, a - .866, .085, .027, .03, .014), BLACK);
+        double arch = len(x - FRONT, y - AXLE);
+        if (Math.abs(arch - .47) < .3) h.add(Math.max(pull(Math.abs(arch - .463) - .035, Math.abs(a - .82) - .085, .03), .42 - y), BODYWORK);
+        h.add(box(x - .05, y - .33, a - .86, .82, .035, .07, .014), BODYWORK);
         // Mirrors.
-        h.add(box(x + .7, y - 1.26, a - 1.0, .062, .088, .105, .045), MIRROR);
-        h.add(box(x + .68, y - 1.2, a - .87, .035, .025, .07, .012), BLACK);
-        // The spare wheel at the back.
-        double sp = len(y - .99, z + .05);
-        h.add(pull(sp - .335, Math.abs(x - 2.04) - .1, .05), SPARE);
-        h.add(pull(sp - .23, Math.abs(x - 2.135) - .02, .012), STEEL);
+        h.add(box(x + .62, y - 1.297, a - .963, .07, .095, .1, .05), MIRROR);
+        h.add(box(x + .62, y - 1.215, a - .87, .035, .03, .09, .012), MIRROR);
         // The aerial.
-        double t = clamp(((x + .2) * .3 + (y - 1.76) * .3) / .18, 0, 1);
-        h.add((len(x + .2 - .3 * t, y - 1.76 - .3 * t, z) - .006) * .8, BLACK);
-        for (int i = 0; i < 2; i++) wheel(x - (i == 0 ? FRONT : REAR), y - AXLE, a - .77, i == 0 ? steer * s : 0, roll, h);
+        double t = clamp(((x - A0[0]) * AD[0] + (y - A0[1]) * AD[1]) / (AD[0] * AD[0] + AD[1] * AD[1]), 0, 1);
+        h.add((len(x - A0[0] - AD[0] * t, y - A0[1] - AD[1] * t, z) - .005) * .9, WIRE);
+        for (int i = 0; i < 2; i++) wheel(x - (i == 0 ? FRONT : REAR), y - AXLE, a - .745, i == 0 ? steer * s : 0, h);
     }
+    static final double[] A0 = {-.15, 1.75}, AD = {.33, .2};
 
-    static void wheel(double x, double y, double z, double steer, double roll, Hit h) {
+    static void wheel(double x, double y, double z, double steer, Hit h) {
         if (len(x, y, z) > .9) { h.add(len(x, y, z) - .5, TYRE); return; }
         if (steer != 0) { double c = Math.cos(steer), n = Math.sin(steer), u = x * c - z * n; z = x * n + z * c; x = u; }
-        double r = len(x, y), tyre = box(r, z, .365, .115, .045);
-        tyre = Math.max(tyre, -Math.max(r - .262, .03 - z));
-        tyre = Math.max(tyre, -(Math.max(Math.abs(Math.abs(z) - .045) - .006, .352 - r)));
-        h.add(tyre, TYRE);
-        h.add(pull(r - .25, Math.abs(z - .0) - .03, .01), HOLE);
-        h.add(pull(Math.abs(r - .252) - .013, Math.abs(z - .06) - .05, .008), RIM);
-        double an = Math.atan2(y, x) + roll, part = 2 * Math.PI / 5;
-        an = an - part * Math.round(an / part);
-        double u = r * Math.cos(an), v = Math.abs(r * Math.sin(an)), dish = .085 - .035 * step(.2, .06, r);
-        double sp = box(u - .14, v - (.022 + .16 * Math.max(0, u - .05)), .115, .017, .008);
-        h.add(pull(sp * .9, Math.abs(z - dish) - .02, .008), RIM);
-        h.add(pull(r - .058, Math.abs(z - .06) - .025, .01), RIM);
-        h.add(pull(r - .03, Math.abs(z - .088) - .006, .003), STEEL);
+        double r = len(x, y);
+        h.add(Math.max(box(r, z, .352, .115, .045), -Math.max(r - .245, .045 - z)), TYRE);
+        h.add(pull(r - .25, Math.abs(z - .035) - .03, .01), RIM);
     }
 
-    // ---- Light ----
-    static double soft(double v, double half, double edge) { return 1 - step(half - edge, half + edge, Math.abs(v)); }
+    // ---- The photo and its camera ----
+    static final double[] CAM = {-8.1608, .7972, 4.6213, .4994, -.0029, -.0074, 2548.84, 1335.766, 375.334};
+    static final double[] F, R, U;
+    static {
+        double cy = Math.cos(CAM[3]), sy = Math.sin(CAM[3]), cp = Math.cos(CAM[4]), sp = Math.sin(CAM[4]), cr = Math.cos(CAM[5]), sr = Math.sin(CAM[5]);
+        F = new double[] {cy * cp, sp, -sy * cp};
+        double[] r = {sy, 0, cy}, u = {r[1] * F[2] - r[2] * F[1], r[2] * F[0] - r[0] * F[2], r[0] * F[1] - r[1] * F[0]};
+        R = new double[3]; U = new double[3];
+        for (int i = 0; i < 3; i++) { R[i] = r[i] * cr - u[i] * sr; U[i] = r[i] * sr + u[i] * cr; }
+    }
+    static final int PW = 1713, PH = 672;
+    /** The car's colours with its lamps off, and what the lamps add. Linear light. */
+    static float[][] skin = new float[PH * PW][], lamp = new float[PH * PW][];
+    /** How surely each spot of the photo is the car, and not what is behind it. */
+    static float[] sure = new float[PH * PW];
 
-    /** The studio, as it mirrors in the paint: a long lamp above, a strip behind the camera, one on each side and one at the back. */
-    static double studio(double x, double y, double z, double rough) {
-        double l = .012 + .02 * Math.max(0, y), e = .25 + rough * 2.5;
-        if (y > .05) {
-            double k = 5 / y, px = x * k, pz = z * k;
-            l += 2.1 * soft(px, 4.2, 1.2 + e) * soft(pz - .3, .8, .5 + e) / (1 + rough * 2);
-            l += .9 * soft(px, 5, 1 + e) * soft(pz + 5.5, .8, .4 + e) / (1 + rough * 2);
+    static final double[] OUTLINE = {770, 420, 776, 392, 790, 340, 795, 318, 803, 290, 812, 279, 832, 276, 842, 266, 862, 260, 930, 252, 976, 243, 981, 236, 981, 215, 990, 208, 1003, 207, 1030, 180, 1050, 158, 1088, 122, 1096, 114, 1107, 110, 1180, 100, 1250, 95, 1330, 91, 1400, 91, 1420, 93, 1500, 109, 1560, 123, 1612, 139, 1622, 148, 1635, 170, 1650, 210, 1660, 248, 1668, 262, 1676, 300, 1680, 340, 1681, 390, 1678, 440, 1668, 468, 1666, 500, 1660, 530, 1652, 550, 1640, 562, 1620, 568, 1600, 566, 1585, 555, 1572, 530, 1566, 512, 1500, 524, 1444, 536, 1395, 541, 1388, 541, 1380, 570, 1365, 595, 1345, 612, 1320, 623, 1290, 626, 1260, 623, 1235, 612, 1215, 595, 1200, 575, 1192, 562, 1140, 563, 1060, 556, 970, 553, 960, 580, 940, 592, 900, 597, 850, 592, 830, 580, 812, 556, 800, 530, 796, 518, 780, 508, 771, 490, 768, 450};
+    static final double[] SCREEN = {1092, 124, 1397, 109, 1368, 222, 1345, 236, 990, 238}, WIN1 = {1428, 121, 1499, 133, 1508, 245, 1413, 245, 1411, 185}, WIN2 = {1517, 136, 1575, 150, 1587, 245, 1530, 245}, WIN3 = {1601, 158, 1624, 164, 1649, 241, 1620, 240}, MIRR = {1398, 225, 1420, 215, 1424, 195, 1438, 190, 1488, 190, 1500, 200, 1504, 220, 1502, 240, 1480, 249, 1400, 250};
+    static final double[] LENS = {1131, 280, 1275, 268, 1271, 290, 1255, 307, 1228, 318, 1160, 333, 1102, 340}, FARLENS = {808, 279, 852, 283, 846, 300, 838, 338, 797, 322, 800, 300};
+
+    static double gauss(double x, double y, double sx, double sy) { return Math.exp(-(x * x / (sx * sx) + y * y / (sy * sy))); }
+
+    static void load(String file) throws IOException {
+        BufferedImage im = ImageIO.read(new File(file));
+        boolean[] in = new boolean[PW * PH];
+        int[] from = new int[PW * PH];
+        ArrayDeque<Integer> next = new ArrayDeque<>();
+        for (int j = 0; j < PH; j++) for (int i = 0; i < PW; i++) {
+            int k = j * PW + i, c = im.getRGB(i, j);
+            float[] v = {lin(c >> 16 & 255), lin(c >> 8 & 255), lin(c & 255)}, e = new float[3];
+            double x = i + .5, y = j + .5;
+            // The fog lamps shine in the photo. Off, they are grey glass.
+            for (double[] f : new double[][] {{1172.7, 436.7, 1}, {798.3, 426.7, .8}}) {
+                double d = Math.min(len((x - f[0]) / 1.5, y - f[1]) / f[2], len((x - f[0]) / 5.5, (y - f[1]) * 1.3) / f[2] + 2);
+                double most = .035 + .06 * step(8, 14, d) + 2 * step(13, 24, d), l = Math.max(v[0], Math.max(v[1], v[2]));
+                if (l > most) for (int q = 0; q < 3; q++) v[q] *= most / l;
+                double round = len(x - f[0], y - f[1]) / f[2], lens = step(11, 9.5, round);
+                if (lens > 0) for (int q = 0; q < 3; q++) v[q] = (float) mix(v[q], .03 + .16 * gauss(x - f[0] + 3, y - f[1] + 3, 4, 3) + .07 * step(6.5, 9, round), lens);
+                double g = 9 * gauss(x - f[0], y - f[1], 8 * f[2], 8 * f[2]) + .5 * gauss(x - f[0], y - f[1], 26 * f[2], 13 * f[2]);
+                e[0] += g; e[1] += g * .97; e[2] += g * .9;
+            }
+            double near = poly(LENS, x, y), far = poly(FARLENS, x, y);
+            if (Math.min(near, far) < 0) {
+                double l = .3 * v[0] + .6 * v[1] + .1 * v[2], edge = step(0, -4, Math.min(near, far));
+                double g = near < 0 ? 6 * gauss(x - 1166, y - 307, 13, 9) + 3.5 * gauss(x - 1232, y - 296, 8, 7) : 5 * gauss(x - 826, y - 307, 6, 9);
+                g = (g + 1.5 * l + .05) * edge;
+                e[0] += g; e[1] += g * .98; e[2] += g * .95;
+                for (int q = 0; q < 3; q++) v[q] *= .7;
+            }
+            if (y > 541 && x > 850 && x < 1190) for (int q = 0; q < 3; q++) v[q] = Math.min(v[q], .006f); // The floor shows under the bumper.
+            // Less daylight in the windows.
+            double glass = Math.min(poly(SCREEN, x, y), Math.min(Math.max(poly(WIN1, x, y), -poly(MIRR, x, y)), Math.min(poly(WIN2, x, y), poly(WIN3, x, y))));
+            double dim = mix(GLASS, 1, step(-1.5, 1.5, glass));
+            for (int q = 0; q < 3; q++) v[q] *= dim;
+            skin[k] = v; lamp[k] = e;
+            double edge0 = poly(OUTLINE, x, y);
+            sure[k] = (float) step(-1, -5, edge0);
+            if (edge0 < -2) { in[k] = true; from[k] = k; next.add(k); }
         }
-        if (z > .05) { double k = 8 / z; l += .5 * soft(x * k, 7, 1.5 + e) * soft(y * k - 2.4, .55, .25 + e) / (1 + rough * 2); }
-        for (int s = -1; s <= 1; s += 2) if (x * s > .05) { double k = 7 / (x * s); l += .8 * soft(z * k, 3.5, 1 + e) * soft(y * k - 2.6, .9, .4 + e) / (1 + rough * 2); }
-        return l;
+        // Outside of the car its own edge goes on.
+        while (!next.isEmpty()) {
+            int k = next.poll(), i = k % PW, j = k / PW;
+            for (int[] d : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                int x = i + d[0], y = j + d[1], n = y * PW + x;
+                if (x < 0 || y < 0 || x >= PW || y >= PH || in[n]) continue;
+                in[n] = true; from[n] = from[k]; next.add(n);
+            }
+        }
+        float[][] s = skin.clone();
+        for (int k = 0; k < s.length; k++) skin[k] = s[from[k]];
+    }
+    static double GLASS = .3;
+    static float lin(int c) { return (float) Math.pow(c / 255.0, 2.2); }
+
+    static double sure(double x, double y, double z) {
+        double a = x - CAM[0], b = y - CAM[1], c = z - CAM[2], f = a * F[0] + b * F[1] + c * F[2];
+        return sure[(int) clamp(CAM[8] - CAM[6] * (a * U[0] + b * U[1] + c * U[2]) / f, 0, PH - 1) * PW + (int) clamp(CAM[7] + CAM[6] * (a * R[0] + b * R[1] + c * R[2]) / f, 0, PW - 1)];
     }
 
-    static final class Ray { final Hit h = new Hit(); double r, g, b; double nx, ny, nz, t; }
+    /** Adds what the photo shows at a point of the car, times w. */
+    static void photo(double x, double y, double z, double w, double lamps, double[] out) {
+        double a = x - CAM[0], b = y - CAM[1], c = z - CAM[2], f = a * F[0] + b * F[1] + c * F[2];
+        double u = CAM[7] + CAM[6] * (a * R[0] + b * R[1] + c * R[2]) / f - .5, v = CAM[8] - CAM[6] * (a * U[0] + b * U[1] + c * U[2]) / f - .5;
+        u = clamp(u, 0, PW - 1.01); v = clamp(v, 0, PH - 1.01);
+        int i = (int) u, j = (int) v, k = j * PW + i;
+        double p = u - i, q = v - j;
+        for (int n = 0; n < 3; n++) {
+            out[n] += w * CAR * ((skin[k][n] * (1 - p) + skin[k + 1][n] * p) * (1 - q) + (skin[k + PW][n] * (1 - p) + skin[k + PW + 1][n] * p) * q);
+            out[n] += w * lamps * ((lamp[k][n] * (1 - p) + lamp[k + 1][n] * p) * (1 - q) + (lamp[k + PW][n] * (1 - p) + lamp[k + PW + 1][n] * p) * q);
+        }
+    }
+    static double CAR = .85;
 
-    /** Where the car is: turned by yaw, then moved towards the camera. */
-    static final class Pose { double lit = 1, c, s, z, roll, steer, lamps, cx, cy, cz, tx, ty, tz, zoom; }
+    /** How well the photo shows a point of the resting car: 0 when it is hidden or turned away. */
+    static double seen(double x, double y, double z, double nx, double ny, double nz, double low, double high, Hit h) {
+        double a = CAM[0] - x, b = CAM[1] - y, c = CAM[2] - z, l = len(a, b, c), w = step(low, high, (a * nx + b * ny + c * nz) / l);
+        if (w <= 0) return 0;
+        a /= l; b /= l; c /= l;
+        double near = 1;
+        for (double t = .03; t < 3.2; ) {
+            car(x + nx * .012 + a * t, y + ny * .012 + b * t, z + nz * .012 + c * t, 0, h);
+            near = Math.min(near, h.d / .006);
+            if (near < .05) return 0;
+            t += Math.max(h.d * .85, .004);
+        }
+        return w * clamp(near, 0, 1);
+    }
 
-    static double at(Pose p, double x, double y, double z, Hit h) { double wz = z - p.z; car(x * p.c + wz * p.s, y, -x * p.s + wz * p.c, p.roll, p.steer, h); return h.d; }
+    // ---- The scene ----
+    static final class Ray { final Hit h = new Hit(); double floor = 1; final double[] c = new double[3]; }
+    /** Where the car is: turned by an angle, then moved. All zero is the car in the photo. */
+    static final class Pose { double c = 1, s, x, z, roll, steer, lamps, lit = 1, turn; }
 
-    /** Distance to what is hit, or -1. */
+    static double at(Pose p, double x, double y, double z, Hit h) { double a = x - p.x, b = z - p.z; car(a * p.c - b * p.s, y, a * p.s + b * p.c, p.steer, h); return h.d; }
+
     static double march(Pose p, double ox, double oy, double oz, double dx, double dy, double dz, double far, Hit h) {
-        // Nothing outside this ball.
-        double bx = ox, by = oy - .95, bz = oz - p.z, b = bx * dx + by * dy + bz * dz, c = bx * bx + by * by + bz * bz - 2.55 * 2.55, q = b * b - c;
+        double bx = ox - p.x, by = oy - .95, bz = oz - p.z, b = bx * dx + by * dy + bz * dz, c = bx * bx + by * by + bz * bz - 2.5 * 2.5, q = b * b - c;
         if (q < 0) return -1;
         q = Math.sqrt(q);
-        double t = Math.max(0.002, -b - q), end = Math.min(far, -b + q);
-        for (int i = 0; i < 160 && t < end; i++) { double d = at(p, ox + dx * t, oy + dy * t, oz + dz * t, h); if (d < .0006 * Math.max(1, t * .5)) return t; t += d * .85; }
+        double t = Math.max(.002, -b - q), end = Math.min(far, -b + q);
+        for (int i = 0; i < 220 && t < end; i++) { double d = at(p, ox + dx * t, oy + dy * t, oz + dz * t, h); if (d < .0006 * Math.max(1, t * .5)) return t; t += d * .85; }
         return -1;
-    }
-
-    static void normal(Pose p, double x, double y, double z, Ray r, Hit h) {
-        double e = .0012, a = at(p, x + e, y - e, z - e, h), b = at(p, x - e, y - e, z + e, h), c = at(p, x - e, y + e, z - e, h), d = at(p, x + e, y + e, z + e, h);
-        double nx = a - b - c + d, ny = -a - b + c + d, nz = -a + b - c + d, l = len(nx, ny, nz);
-        r.nx = nx / l; r.ny = ny / l; r.nz = nz / l;
     }
 
     static double open(Pose p, double x, double y, double z, double nx, double ny, double nz, Hit h) {
@@ -155,152 +203,111 @@ public class MakeFilm {
         return clamp(1 - 1.5 * o, 0, 1);
     }
 
-    static final double[] TEAL = {.0075, .043, .058};
-
-    /** Colour of a point of the car seen along d. */
-    static void shade(Pose p, double x, double y, double z, double dx, double dy, double dz, int m, Ray r, Hit h) {
-        normal(p, x, y, z, r, h);
-        double nx = r.nx, ny = r.ny, nz = r.nz, wz = z - p.z;
-        double cx = x * p.c + wz * p.s, cy = y, cz = -x * p.s + wz * p.c, a = Math.abs(cz), kx = nx * p.c + nz * p.s, kz = (-nx * p.s + nz * p.c) * (cz < 0 ? -1 : 1);
-        double R = .012, G = .012, B = .013, f0 = .04, rough = .5, glowR = 0, glowG = 0, glowB = 0, metal = 0;
-        double ao = open(p, x, y, z, nx, ny, nz, h);
-        boolean paint = m == PAINT || m == MIRROR, glass = false;
-        if (paint) { R = TEAL[0]; G = TEAL[1]; B = TEAL[2]; f0 = .055; rough = .03; }
-        if (m == PAINT) {
-            boolean front = kx < -.35 && cx < -1.6;
-            // Lines between the panels.
-            if (kz > .6 && cy > .5 && cy < 1.19 && cx > -.9) { for (double l : new double[] {-.79, .3, 1.03}) if (Math.abs(cx - l) < .005) ao *= .12; }
-            if (kz > .6 && cx > -1.75 && cx < -.79 && Math.abs(cy - 1.085) < .004) ao *= .2;
-            if (ny > .7 && cx < -1.0 && (Math.abs(a - .74) < .004)) ao *= .25;
-            if (ny > .5 && cx > -1.06 && cx < -.8) { R = G = B = .008; f0 = .03; rough = .6; }
-            if (cy < .47 && !(front && cy > .4)) { R = G = B = .01; f0 = .04; rough = .5; }
-            if (kz > .6 && Math.abs(cx + .93) < .05 && Math.abs(cy - 1.04) < .018) { R = .5; G = .14; B = .01; glowR = .25; glowG = .06; }
-            // Head lamps, round the corner.
-            double top = 1.025 - .03 * step(-1.9, -1.55, cx), bottom = .79 + .1 * step(.6, .87, a) + .1 * step(-1.85, -1.55, cx);
-            if (cx < -1.52 && a > .575 && cy > bottom && cy < top && kx < .3) {
-                double edge = Math.min(Math.min(a - .575, cy - bottom), Math.min(top - cy, cx < -1.5 ? -1.52 - cx : 1));
-                R = G = B = .10; f0 = .1; rough = .02;
-                double q1 = len(cy - .9, a - .665), q2 = len((cy - .915) * 1.1, a - .79);
-                double on = p.lamps;
-                double glow = 4.6 * step(.062, .03, q1) + 1.1 * step(.05, .03, q2) + .16;
-                if (q1 > .062 && q1 < .072 || q2 > .05 && q2 < .057) { R = G = B = .35; }
-                glowR = glow * on; glowG = glow * on * .97; glowB = glow * on * .92;
-                if (edge < .012) { R = G = B = .02; glowR = glowG = glowB = 0; }
-                if (cy < bottom + .034 && cy > bottom + .014) { glowR = glowG = 3.2 * on; glowB = 3.3 * on; }
-            }
-            // Fog lamps.
-            if (front) {
-                double q = len(cy - .565, (a - .705) * .9), pod = box(cy - .565, a - .705 - (cy - .565) * .5, .068, .1, .03);
-                if (pod < 0) { R = G = B = .012; f0 = .04; rough = .3; }
-                if (q < .042) { double g = 4.5 * p.lamps * step(.042, .02, q) + .15 * p.lamps; R = G = B = .3; glowR = g; glowG = g * .95; glowB = g * .85; }
-                if (cy > 1.012 && cy < 1.03 && a < .56) { R = G = B = .5; f0 = .6; metal = 1; rough = .05; }
-            }
-            if (cx > 1.8 && a > .68 && cy > .86) { R = .25; G = B = .01; f0 = .08; rough = .05; glowR = .5; glowG = .01; glowB = .015; }
-        } else if (m == ROOFED) {
-            R = G = B = .009; f0 = .05; rough = .06;
-            double half = cabinHalf(cy);
-            if (kz > .7) {
-                double left = -.8 + (cy - 1.17) * 1.0;
-                glass = cy > 1.225 && cy < 1.625 && (cx > left && cx < .27 || cx > .345 && cx < .99 || cx > 1.085 && cx < 1.75 - (cy - 1.2) * .12);
-                if (glass && cx > left && cx < left + .02) glass = false;
-                if (cx > 1.86 && cy < 1.35) { R = .25; G = B = .01; glowR = .5; glowG = .01; glowB = .015; }
-            } else if (kx < -.4) glass = cy > 1.2 && cy < 1.67 && a < half - .075;
-            else if (kx > .6) glass = cy > 1.25 && cy < 1.62 && a < half - .12;
-            // The pillars beside the windscreen have the colour of the body.
-            if (!glass && cy < 1.70 && (kx < -.35 && a > half - .075 || kz > .5 && cx < -.8 + (cy - 1.17) * 1.0 + .02)) { R = TEAL[0]; G = TEAL[1]; B = TEAL[2]; }
-            if (glass) { R = .006; G = .009; B = .011; f0 = .09; rough = .01; }
-        } else if (m == TYRE) { R = G = B = .013; f0 = .03; rough = .8; }
-        else if (m == RIM) { R = G = B = .03; f0 = .16; rough = .12; metal = .4; }
-        else if (m == CHROME) { R = G = B = .1; f0 = .75; rough = .05; metal = 1; }
-        else if (m == STEEL) { R = G = B = .13; f0 = .35; rough = .3; metal = .6; }
-        else if (m == HOLE) { R = G = B = .003; f0 = .01; rough = .8; }
-        else if (m == PLATE) { R = G = B = .01; f0 = .05; rough = .1; if (Math.abs(cy - .475) > .048 || a > .24) { R = G = B = .2; } }
-        else if (m == SPARE) { R = G = B = .012; f0 = .05; rough = .15; }
-        // Broad light from above and in front, and a little from behind.
-        double lit = 2.6 * Math.max(0, .1 * nx + .82 * ny + .56 * nz) + .55 * Math.max(0, .35 * ny - .93 * nz) + .5 * Math.max(0, nz) + .22 * (1 + ny);
-        double c = -(dx * nx + dy * ny + dz * nz), rx = dx + 2 * c * nx, ry = dy + 2 * c * ny, rz = dz + 2 * c * nz;
-        double fr = f0 + (1 - f0) * Math.pow(1 - clamp(c, 0, 1), 5) * (1 - rough * .8), mirror = studio(rx, ry, rz, rough) * step(-.25, .1, ry + .15) * (.35 + .65 * ao);
-        double fl = paint ? .5 * Math.pow(clamp(.1 * (nx + 0) + .82 * ny + .56 * nz, 0, 1), 12) : 0;
-        if (paint) lit *= mix(.5, 1.15, step(.4, 1.15, cy)) * (1 + .5 * step(.03, 0, Math.abs(cy - .735)) * step(.5, .8, kz)); // Deeper towards the floor, with a crease along the doors.
-        lit *= p.lit; fl *= p.lit; mirror *= p.lit;
-        if (glass) mirror *= .12 + .75 * step(1.15, 1.75, cy) * step(1.1, -.2, Math.abs(x) * .9);
-        r.r = R * (lit + fl) * ao * (1 - metal * .5) + fr * mirror + glowR;
-        r.g = G * (lit + fl) * ao * (1 - metal * .5) + fr * mirror * 1.01 + glowG;
-        r.b = B * (lit + fl) * ao * (1 - metal * .5) + fr * mirror * 1.04 + glowB;
+    static void shade(Pose p, double x, double y, double z, double dx, double dy, double dz, int m, Ray r) {
+        Hit h = r.h;
+        double e = .002, a = at(p, x + e, y - e, z - e, h), b = at(p, x - e, y - e, z + e, h), c = at(p, x - e, y + e, z - e, h), d = at(p, x + e, y + e, z + e, h);
+        double nx = a - b - c + d, ny = -a - b + c + d, nz = -a + b - c + d, l = len(nx, ny, nz);
+        nx /= l; ny /= l; nz /= l;
+        // The same point and direction on the car as it stands in the photo.
+        double wx = x - p.x, wz = z - p.z, cx = wx * p.c - wz * p.s, cy = y, cz = wx * p.s + wz * p.c, kx = nx * p.c - nz * p.s, ky = ny, kz = nx * p.s + nz * p.c;
+        if (m == TYRE || m == RIM) {
+            double hub = cx < 0 ? FRONT : REAR, side = cz < 0 ? -1 : 1, u = cx - hub, v = cy - AXLE, w = cz - side * .745;
+            if (hub == FRONT && p.steer != 0) { double cc = Math.cos(p.steer), n = Math.sin(p.steer), q = u * cc - w * n; w = u * n + w * cc; u = q; q = kx * cc - kz * n; kz = kx * n + kz * cc; kx = q; }
+            if (m == RIM) { double cc = Math.cos(p.roll), n = Math.sin(p.roll), q = u * cc - v * n; v = u * n + v * cc; u = q; }
+            cx = hub + u; cy = AXLE + v; cz = side * .745 + w;
+        }
+        double[] o = r.c;
+        o[0] = o[1] = o[2] = 0;
+        double one = seen(cx, cy, cz, kx, ky, kz, .06, m == TYRE || m == RIM ? .2 : .42, h), two = one > .999 ? 0 : (1 - one) * seen(cx, cy, -cz, kx, ky, -kz, .02, .2, h), rest;
+        // On the far side the edge of the car is hard to tell from the wall, and the near side shows it better.
+        if (cz < 0 && one > 0) { double keep = m == MIRROR ? 0 : sure(cx, cy, cz) * (1 - p.turn * (cy < 1.12 ? step(-.42, -.5, cz) : step(0, .06, -cz - mix(.69, .54, (cy - 1.2) / .48)))); if (keep < 1) { one *= keep; two = (1 - one) * seen(cx, cy, -cz, kx, ky, -kz, .02, .2, h); } }
+        rest = 1 - one - two;
+        double lamps = p.lamps * (cy < .75 ? step(-1.76, -1.82, cx) : 1); // The fog lamps end where the wheel arch starts.
+        if (one > 0) photo(cx, cy, cz, one, lamps, o);
+        if (two > 0) photo(cx, cy, -cz, two, lamps, o);
+        if (rest > 0) { // Nobody has seen this. It is black, with a little light from above.
+            double g = (m == BODYWORK || m == MIRROR ? .006 : .003) * (.6 + Math.max(0, ny));
+            o[0] += rest * g; o[1] += rest * g * 1.15; o[2] += rest * g * 1.3;
+        }
+        for (int i = 0; i < 3; i++) o[i] = (m == TYRE ? Math.min(o[i], mix(1, .022, p.turn)) : m == BODYWORK && cx > 1.6 && cy < .6 ? Math.min(o[i], .01) : o[i]) * p.lit;
     }
 
-    static void trace(Pose p, double ox, double oy, double oz, double dx, double dy, double dz, Ray r) {
+    static void trace(Pose p, double dx, double dy, double dz, Ray r) {
         Hit h = r.h;
-        r.r = r.g = r.b = 0;
-        if (at(p, ox, oy, oz, h) < .01) return; // Inside it: black.
+        double[] o = r.c;
+        double ox = CAM[0], oy = CAM[1], oz = CAM[2];
+        if (at(p, ox, oy, oz, h) < .01) { o[0] = o[1] = o[2] = 0; return; } // Inside it: black.
         double floor = dy < -.0001 ? -oy / dy : 1e9, t = march(p, ox, oy, oz, dx, dy, dz, Math.min(40, floor), h);
-        if (t > 0) { shade(p, ox + dx * t, oy + dy * t, oz + dz * t, dx, dy, dz, h.m, r, h); return; }
+        if (t > 0) { shade(p, ox + dx * t, oy + dy * t, oz + dz * t, dx, dy, dz, h.m, r); return; }
+        o[0] = o[1] = o[2] = 0;
         if (floor > 40) return;
-        double x = ox + dx * floor, z = oz + dz * floor, wz = z - p.z, away = len(x, wz * 1.2);
-        double near = open(p, x, .001, z, 0, 1, 0, h), fade = step(6.0, 1.2, away);
-        double base = .016 * fade * fade * near;
-        // What the lamps throw on the floor.
-        double cx = x * p.c + wz * p.s, cz = -x * p.s + wz * p.c, ahead = -cx - 2.0, pool = 0;
-        if (ahead > 0) pool = p.lamps * .11 * step(0, .8, ahead) * Math.exp(-ahead * .8) * step(3.4, 1.2, ahead) * Math.exp(-Math.pow(cz / (.75 + ahead * .28), 2));
-        double r0 = base + pool, g0 = base * 1.05 + pool * .97, b0 = base * 1.15 + pool * .92;
-        double k = (.05 + .5 * Math.pow(1 + dy, 4)) * step(5, 1.5, away), m = march(p, x, .002, z, dx, -dy, dz, 12, h);
-        if (m > 0) { shade(p, x + dx * m, -dy * m, z + dz * m, dx, -dy, dz, h.m, r, h); double lo = Math.exp(-(-dy * m) * .9); r0 += r.r * k * lo; g0 += r.g * k * lo; b0 += r.b * k * lo; }
-        r.r = r0; r.g = g0; r.b = b0;
+        double x = ox + dx * floor, z = oz + dz * floor, wx = x - p.x, wz = z - p.z, away = len(wx, wz);
+        double near = open(p, x, .001, z, 0, 1, 0, h), fade = step(4.6, .6, away), base = .022 * fade * fade * near * p.lit * step(.015, .11, -dy);
+        double cx = wx * p.c - wz * p.s, cz = wx * p.s + wz * p.c, ahead = -cx - 2.1, pool = 0;
+        if (ahead > 0) for (int s = -1; s <= 1; s += 2) pool += p.lamps * .13 * step(0, .7, ahead) * Math.exp(-ahead * .55) * step(4.6, 1.2, ahead) * Math.exp(-Math.pow((cz - s * .62) / (.42 + ahead * .25), 2));
+        double k = (.05 + .5 * Math.pow(1 + dy, 4)) * step(5, 1.5, away), m = march(p, x, .002, z, dx, -dy, dz, 12, h), q0 = 0, q1 = 0, q2 = 0;
+        if (m > 0) { shade(p, x + dx * m, -dy * m, z + dz * m, dx, -dy, dz, h.m, r); double lo = Math.exp(-(-dy * m) * .9) * k; q0 = Math.min(o[0], 3) * lo; q1 = Math.min(o[1], 3) * lo; q2 = Math.min(o[2], 3) * lo; }
+        o[0] = (base * .85 + pool + q0) * r.floor; o[1] = (base + pool * .97 + q1) * r.floor; o[2] = (base * 1.1 + pool * .9 + q2) * r.floor;
     }
 
     // ---- The scene over time ----
-    static final double TURN = 2.0, GO = 1.6, END = 3.0;
+    static final double TURN = 1.9, GO = 1.25, END = 3.1;
+    static final int FPS = 30, COUNT = 95;
     static double ease(double t) { t = clamp(t, 0, 1); return t * t * t * (t * (t * 6 - 15) + 10); }
+
+    /** The film shows the photo's width, and 146 of its lines more above and below. */
+    static final int HIGH = 964;
 
     static Pose pose(double t, double lamps) {
         Pose p = new Pose();
-        double yaw = Math.PI / 2 * ease(t / TURN), go = clamp((t - GO) / (END - GO), 0, 1), s = 7.0 * Math.pow(go, 2.3);
-        p.c = Math.cos(yaw); p.s = -Math.sin(yaw);
-        p.z = s; p.roll = -(s + 1.4 * ease(t / TURN)) / .365; p.steer = .42 * Math.sin(Math.PI * clamp(t / TURN, 0, 1));
-        p.lamps = lamps; p.lit = 1 - .93 * step(3.0, 5.5, s); // It leaves the light as it comes close.
-        p.cx = 0; p.cy = mix(1.12, .92, ease(go * 1.3)); p.cz = 7.6;
-        p.tx = 0; p.ty = mix(.80, .86, ease(t / TURN)); p.tz = 0;
-        p.zoom = mix(2.18, 2.5, ease(t / TURN) * (1 - .3 * go));
+        // From the camera through the middle of the picture.
+        double k = (PW / 2.0 - CAM[7]) / CAM[6], gx = F[0] + R[0] * k, gz = F[2] + R[2] * k, l = len(gx, gz);
+        gx /= l; gz /= l;
+        double turn = ease(t / TURN), full = Math.atan2(-gz, gx), go = clamp((t - GO) / (END - GO), 0, 1), far = mix(7.6, 1.4, Math.pow(go, 2.4));
+        double an = full * turn;
+        p.c = Math.cos(an); p.s = Math.sin(an);
+        p.x = turn * (CAM[0] + gx * far); p.z = turn * (CAM[2] + gz * far);
+        p.roll = -(turn * 1.6 + 6.2 * Math.pow(go, 2.4)) / .352;
+        p.steer = .38 * Math.sin(Math.PI * clamp(t / TURN, 0, 1));
+        p.lamps = lamps; p.lit = 1 - step(4.2, 2.15, far); p.turn = turn;
         return p;
     }
 
-    static double film(double v) { v *= 1.15; return Math.pow(clamp(v * (2.51 * v + .03) / (v * (2.43 * v + .59) + .14), 0, 1), 1 / 2.2); }
+    static double film(double v) { return Math.pow(v < .55 ? v : .55 + .45 * (1 - Math.exp(-(v - .55) / .45)), 1 / 2.2); }
 
-    static BufferedImage frame(double t, double lamps, int W, int H, int n, double shutter) {
+    static BufferedImage frame(double t, double lamps, int W, int n, double shutter) {
+        int H = W * HIGH / PW / 2 * 2;
         double[][] px = new double[H][W * 3];
+        double k = PW / (double) W, wide = step(.3, .6, (t - GO) / (END - GO));
         IntStream.range(0, H).parallel().forEach(j -> {
             Ray r = new Ray();
-            java.util.SplittableRandom rnd = new java.util.SplittableRandom(j * 7919L + 17);
+            SplittableRandom rnd = new SplittableRandom(j * 7919L + 17);
             Pose[] ps = new Pose[n * n];
             for (int i = 0; i < ps.length; i++) ps[i] = pose(t + shutter * (((i * 7) % ps.length + .5) / ps.length - .5), lamps);
             int[] order = new int[n * n];
             for (int i = 0; i < order.length; i++) order[i] = n == 4 ? new int[] {1, 7, 8, 14, 0, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 15}[i] : i;
             for (int i = 0; i < W; i++) {
-              double lo = 9, hi = 0, sr = 0, sg = 0, sb = 0;
-              int took = 0;
-              for (int s : order) {
-                // Four looks are enough where they agree.
-                if (n == 4 && took == 4 && hi - lo < .012) break;
-                Pose p = ps[s];
-                double u = (i + (s % n + rnd.nextDouble()) / n - W / 2.0) / (W / 2.0), v = -(j + (s / n + rnd.nextDouble()) / n - H / 2.0) / (W / 2.0);
-                double fy = p.ty - p.cy, fz = p.tz - p.cz, l = len(fy, fz); fy /= l; fz /= l;
-                double dx = u, dy = fy * p.zoom + v * -fz, dz = fz * p.zoom + v * fy;
-                l = len(dx, dy, dz);
-                trace(p, p.cx, p.cy, p.cz, dx / l, dy / l, dz / l, r);
-                sr += Math.min(r.r, 9); sg += Math.min(r.g, 9); sb += Math.min(r.b, 9); took++;
-                double seen = film(r.r * .3 + r.g * .6 + r.b * .1);
-                lo = Math.min(lo, seen); hi = Math.max(hi, seen);
-              }
-              px[j][i * 3] = sr / took; px[j][i * 3 + 1] = sg / took; px[j][i * 3 + 2] = sb / took;
+                r.floor = mix(step(0, 1, Math.min(i / (W * .3), (W - 1 - i) / (W * .12))) * step(0, 1, (H - 1 - j) / (H * .16)), 1, wide);
+                double lo = 9, hi = 0, sr = 0, sg = 0, sb = 0;
+                int took = 0;
+                for (int s : order) {
+                    if (n == 4 && took == 4 && hi - lo < .012) break; // Four looks are enough where they agree.
+                    double u = ((i + (s % n + rnd.nextDouble()) / n) * k - CAM[7]) / CAM[6], v = -((j + (s / n + rnd.nextDouble()) / n) * k - (HIGH - PH) / 2.0 - CAM[8]) / CAM[6];
+                    double dx = F[0] + R[0] * u + U[0] * v, dy = F[1] + R[1] * u + U[1] * v, dz = F[2] + R[2] * u + U[2] * v, l = len(dx, dy, dz);
+                    trace(ps[s], dx / l, dy / l, dz / l, r);
+                    sr += Math.min(r.c[0], 9); sg += Math.min(r.c[1], 9); sb += Math.min(r.c[2], 9); took++;
+                    double seen = film(r.c[0] * .3 + r.c[1] * .6 + r.c[2] * .1);
+                    lo = Math.min(lo, seen); hi = Math.max(hi, seen);
+                }
+                px[j][i * 3] = sr / took; px[j][i * 3 + 1] = sg / took; px[j][i * 3 + 2] = sb / took;
             }
         });
         glow(px, W, H);
         BufferedImage im = new BufferedImage(W, H, BufferedImage.TYPE_INT_RGB);
         for (int j = 0; j < H; j++) for (int i = 0; i < W; i++) {
-            double ex = Math.min(i, W - 1 - i) / (W * .07), ey = Math.min(j, H - 1 - j) / (H * .07), v = 1;
-            v = mix(step(0, 1, ex) * step(0, 1, ey), 1, step(.38, .73, (t - GO) / (END - GO))); // Melts into the black around it.
+            double v = mix(step(0, 1, Math.min(i, W - 1 - i) / (W * .015)) * step(0, 1, Math.min(j, H - 1 - j) / (H * .04)), 1, wide); // Melts into the black around it.
             int c = 0;
-            for (int k = 0; k < 3; k++) c = c << 8 | (int) (film(px[j][i * 3 + k]) * v * 255 + .5);
+            for (int q = 0; q < 3; q++) c = c << 8 | (int) (film(px[j][i * 3 + q]) * v * 255 + .5);
             im.setRGB(i, j, c);
         }
         return im;
@@ -308,13 +315,12 @@ public class MakeFilm {
 
     /** Light spills over around the lamps. */
     static void glow(double[][] px, int W, int H) {
-        for (double size : new double[] {.006, .022, .07}) {
+        for (double size : new double[] {.004, .014, .05}) {
             int r = Math.max(1, (int) (W * size));
             double[][] b = new double[H][W * 3];
             for (int j = 0; j < H; j++) for (int i = 0; i < W * 3; i++) b[j][i] = Math.max(0, px[j][i] - 1.0);
             for (int pass = 0; pass < 3; pass++) { b = blur(b, W, H, r, true); b = blur(b, W, H, r, false); }
-            double k = size < .01 ? .3 : size < .03 ? .3 : .3;
-            for (int j = 0; j < H; j++) for (int i = 0; i < W * 3; i++) px[j][i] += b[j][i] * k;
+            for (int j = 0; j < H; j++) for (int i = 0; i < W * 3; i++) px[j][i] += b[j][i] * .3;
         }
     }
 
@@ -334,46 +340,48 @@ public class MakeFilm {
         return o;
     }
 
-    static final int FPS = 30, COUNT = 88;
-
-    /** MakeFilm shoot <folder> <width> <samples> <first> <step>: every step-th picture as a PNG. Picture 0 is the side with its lamps off, 1 the same with them on. */
+    /** shoot <folder> <width> <samples> <first> <step>: every step-th picture as a PNG. Picture 0 is the car in the photo with its lamps off, 1 the same with them on; these two stand still, and are as large as the photo. */
     static void shoot(String[] s) throws Exception {
-        int W = Integer.parseInt(s[2]), H = W * 31 / 60, n = Integer.parseInt(s[3]);
-        for (int i = Integer.parseInt(s[4]); i < COUNT; i += Integer.parseInt(s[5])) {
-            File f = new File(s[1], String.format("%03d.png", i));
-            if (!f.exists()) ImageIO.write(frame(Math.max(0, i - 1) / (double) FPS, i == 0 ? .0 : 1, W, H, n, i < 2 ? 0 : .6 / FPS), "png", f);
+        int W = Integer.parseInt(s[3]), n = Integer.parseInt(s[4]);
+        for (int i = Integer.parseInt(s[5]); i < COUNT; i += Integer.parseInt(s[6])) {
+            File f = new File(s[2], String.format("%03d.png", i));
+            if (!f.exists()) ImageIO.write(frame(Math.max(0, i - 1) / (double) FPS, i == 0 ? 0 : 1, i < 2 ? PW : W, n, i < 2 ? 0 : .6 / FPS), "png", f);
         }
     }
 
-    /** MakeFilm pack <folder> <file> <quality>: the pictures as JPEGs in one file: how many, where each ends, then all of them. */
+    /** pack <folder> <file> <quality>: the pictures as JPEGs in one file: how many, where each ends, then all of them. The photo itself comes first. */
     static void pack(String[] s) throws Exception {
         ByteArrayOutputStream all = new ByteArrayOutputStream();
-        DataOutputStream out = new DataOutputStream(new FileOutputStream(s[2]));
-        out.writeInt(COUNT);
-        for (int i = 0; i < COUNT; i++) {
+        DataOutputStream out = new DataOutputStream(new FileOutputStream(s[3]));
+        out.writeInt(COUNT + 1);
+        for (int i = -1; i < COUNT; i++) {
             ImageWriter w = ImageIO.getImageWritersByFormatName("jpeg").next();
             ImageWriteParam q = w.getDefaultWriteParam();
-            q.setCompressionMode(ImageWriteParam.MODE_EXPLICIT); q.setCompressionQuality(Float.parseFloat(s[3]));
+            q.setCompressionMode(ImageWriteParam.MODE_EXPLICIT); q.setCompressionQuality(i < 2 ? .85f : Float.parseFloat(s[4]));
             ((javax.imageio.plugins.jpeg.JPEGImageWriteParam) q).setOptimizeHuffmanTables(true);
-            try (javax.imageio.stream.ImageOutputStream o = ImageIO.createImageOutputStream(all)) { w.setOutput(o); w.write(null, new IIOImage(ImageIO.read(new File(s[1], String.format("%03d.png", i))), null, null), q); }
+            try (javax.imageio.stream.ImageOutputStream o = ImageIO.createImageOutputStream(all)) { w.setOutput(o); w.write(null, new IIOImage(ImageIO.read(i < 0 ? new File(s[0]) : new File(s[2], String.format("%03d.png", i))), null, null), q); }
             w.dispose();
             out.writeInt(all.size());
         }
         all.writeTo(out);
         out.close();
-        System.out.println(new File(s[2]).length() + " bytes");
+        System.out.println(new File(s[3]).length() + " bytes");
     }
 
-    /** MakeFilm look <file.png> <width> <samples> <time>... : a few moments under each other. */
+    /** look <file.png> <width> <samples> <lamps> <time>... : a few moments beside each other. */
     public static void main(String[] s) throws Exception {
-        if (s[0].equals("shoot")) { shoot(s); return; }
-        if (s[0].equals("pack")) { pack(s); return; }
-        int W = Integer.parseInt(s[2]), H = W * 31 / 60, n = Integer.parseInt(s[3]);
+        if (!s[1].equals("pack")) load(s[0]);
+        if (s[1].equals("shoot")) { shoot(s); return; }
+        if (s[1].equals("pack")) { pack(s); return; }
+        int W = Integer.parseInt(s[3]), n = Integer.parseInt(s[4]), k = s.length - 6, cols = k > 1 ? 2 : 1;
         long began = System.currentTimeMillis();
-        int k = s.length - 4, cols = k > 1 ? 2 : 1;
-        BufferedImage all = new BufferedImage(W * cols, H * ((k + cols - 1) / cols), BufferedImage.TYPE_INT_RGB);
-        for (int i = 0; i < k; i++) all.getGraphics().drawImage(frame(Double.parseDouble(s[4 + i]), 1, W, H, n, 0), i % cols * W, i / cols * H, null);
-        ImageIO.write(all, "png", new File(s[1]));
+        BufferedImage all = null;
+        for (int i = 0; i < k; i++) {
+            BufferedImage f = frame(Double.parseDouble(s[6 + i]), Double.parseDouble(s[5]), W, n, 0);
+            if (all == null) all = new BufferedImage(W * cols, f.getHeight() * ((k + cols - 1) / cols), BufferedImage.TYPE_INT_RGB);
+            all.getGraphics().drawImage(f, i % cols * W, i / cols * f.getHeight(), null);
+        }
+        ImageIO.write(all, "png", new File(s[2]));
         System.out.println(System.currentTimeMillis() - began + " ms");
     }
 }

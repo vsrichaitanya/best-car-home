@@ -53,7 +53,7 @@ import java.util.concurrent.Executors;
 
 /** The home screen. All positions are in the units of {@link Logic.Grid}, which fits them to any display. */
 public class HomeActivity extends Activity {
-    private static final int LOCATION = 1, PICTURE = 2, SOUND = 3, OPENING = 4;
+    private static final int LOCATION = 1, PICTURE = 2, SOUND = 3;
     private static final int[] LIMITS = {0, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130};
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -670,7 +670,7 @@ public class HomeActivity extends Activity {
         f.setBackgroundColor(Color.BLACK);
         f.setContentDescription("Welcome. Tap to skip");
         f.setOnClickListener(v -> endHello());
-        film = new Film(this, Film.picture(this), name.isEmpty() ? words : words + ", " + name, "Have a safe drive", figures, medium, lasts -> {
+        film = new Film(this, words, name, "Have a safe drive", figures, medium, lasts -> {
             main.removeCallbacks(helloEnds);
             main.postDelayed(helloEnds, lasts);
         }, () -> { dropHello(); drawnHello(); });
@@ -741,16 +741,11 @@ public class HomeActivity extends Activity {
         FrameLayout s = openSheet("Welcome animation"), list = new FrameLayout(this);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(list);
-        boolean on = Store.prefs(this).getBoolean("hello", true), film = Store.prefs(this).getBoolean("hello film", true), own = Film.picture(this).exists();
+        boolean on = Store.prefs(this).getBoolean("hello", true), film = Store.prefs(this).getBoolean("hello film", true);
         String name = Store.prefs(this).getString("name", "");
         settingY = 0;
-        setting(list, "Show when the car starts", "About " + (film ? Math.round(new Logic.Reel(own).end / 1000f) : 4) + " seconds. A tap skips it", on ? "On" : "Off", () -> { Store.prefs(this).edit().putBoolean("hello", !on).apply(); openHello(); });
-        setting(list, "Style", film ? "A car turns and drives out of the screen" : "Your own car rolls in", film ? "Film" : "Drawing", () -> { Store.prefs(this).edit().putBoolean("hello film", !film).apply(); openHello(); });
-        if (film) setting(list, "Opening picture", own ? "Shown before the film" : "Your own photo, before the film", own ? "Remove" : "Choose", () -> {
-            if (!own) { pick(OPENING, "image/*"); return; }
-            Film.picture(this).delete();
-            openHello();
-        });
+        setting(list, "Show when the car starts", "About " + (film ? Math.round(Logic.Reel.END / 1000f) : 4) + " seconds. A tap skips it", on ? "On" : "Off", () -> { Store.prefs(this).edit().putBoolean("hello", !on).apply(); openHello(); });
+        setting(list, "Style", film ? "The car switches on and drives out of the screen" : "Your own car rolls in", film ? "Film" : "Drawing", () -> { Store.prefs(this).edit().putBoolean("hello film", !film).apply(); openHello(); });
         setting(list, "Your name", "Shown with the greeting", name.isEmpty() ? "Add" : name, this::askName);
         setting(list, "Try it", "See it now", "Play", this::hello);
         list.setMinimumHeight(px(settingY));
@@ -1613,18 +1608,17 @@ public class HomeActivity extends Activity {
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         android.net.Uri from = data.getData();
         background.execute(() -> {
-            boolean ok = what == PICTURE ? copyPicture(from, CarArt.file(this), 700, Bitmap.CompressFormat.PNG) : what == OPENING ? copyPicture(from, Film.picture(this), 1600, Bitmap.CompressFormat.JPEG) : copySound(from);
+            boolean ok = what == PICTURE ? copyPicture(from) : copySound(from);
             main.post(() -> {
                 if (root == null) build(); // Android closed the app while the file was being chosen.
-                if (!ok) say(what != SOUND ? "Couldn't open that picture" : "Couldn't use that file. Choose a sound under 5 MB");
+                if (!ok) say(what == PICTURE ? "Couldn't open that picture" : "Couldn't use that file. Choose a sound under 5 MB");
                 else if (what == PICTURE) saveCar(-1, Store.prefs(this).getInt("car colour", 1));
-                else if (what == OPENING) openHello();
                 else voice(Welcome.OWN);
             });
         });
     }
 
-    private boolean copyPicture(android.net.Uri from, File to, int size, Bitmap.CompressFormat as) {
+    private boolean copyPicture(android.net.Uri from) {
         try {
             BitmapFactory.Options o = new BitmapFactory.Options();
             o.inJustDecodeBounds = true;
@@ -1632,15 +1626,15 @@ public class HomeActivity extends Activity {
             if (o.outWidth <= 0) return false;
             o.inJustDecodeBounds = false;
             o.inSampleSize = 1;
-            while (Math.max(o.outWidth, o.outHeight) / o.inSampleSize > 2 * size) o.inSampleSize *= 2;
+            while (Math.max(o.outWidth, o.outHeight) / o.inSampleSize > 1400) o.inSampleSize *= 2;
             Bitmap b;
             try (InputStream in = getContentResolver().openInputStream(from)) { b = BitmapFactory.decodeStream(in, null, o); }
             if (b == null) return false;
-            float k = Math.min(1, (float) size / Math.max(b.getWidth(), b.getHeight()));
+            float k = Math.min(1, 700f / Math.max(b.getWidth(), b.getHeight()));
             b = Bitmap.createScaledBitmap(b, Math.max(1, Math.round(b.getWidth() * k)), Math.max(1, Math.round(b.getHeight() * k)), true);
             File part = new File(getFilesDir(), "part");
-            try (OutputStream out = new FileOutputStream(part)) { b.compress(as, 90, out); }
-            return part.renameTo(to);
+            try (OutputStream out = new FileOutputStream(part)) { b.compress(Bitmap.CompressFormat.PNG, 100, out); }
+            return part.renameTo(CarArt.file(this));
         } catch (IOException | RuntimeException | OutOfMemoryError e) {
             return false;
         }
