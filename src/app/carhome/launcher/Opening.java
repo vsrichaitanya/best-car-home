@@ -27,26 +27,29 @@ final class Opening extends View {
     private final Bitmap car, lit;
     private final String name;
     private final Runnable done;
+    /** Whether it can be seen yet: a display that is still starting may have its own logo on top. */
+    private final java.util.function.BooleanSupplier ready;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Typeface large = Typeface.create("sans-serif-condensed", Typeface.BOLD), small = Typeface.create("sans-serif", Typeface.BOLD);
-    private long from = -1;
-    private boolean ended;
+    private long first = -1, last, at;
+    private boolean ended, going;
 
-    private Opening(Context c, Bitmap car, Bitmap lit, String name, Runnable done) {
+    private Opening(Context c, Bitmap car, Bitmap lit, String name, java.util.function.BooleanSupplier ready, Runnable done) {
         super(c);
         this.car = car;
         this.lit = lit;
         this.name = name;
+        this.ready = ready;
         this.done = done;
         setContentDescription("Skip");
         setOnClickListener(v -> end());
     }
 
     /** Null if this display can't read the pictures. */
-    static Opening of(Context c, String name, Runnable done) {
+    static Opening of(Context c, String name, java.util.function.BooleanSupplier ready, Runnable done) {
         try {
             Bitmap car = read(c, R.raw.start), lit = read(c, R.raw.start_lit);
-            return car == null || lit == null ? null : new Opening(c, car, lit, name, done);
+            return car == null || lit == null ? null : new Opening(c, car, lit, name, ready, done);
         } catch (IOException | RuntimeException | OutOfMemoryError e) {
             return null;
         }
@@ -56,8 +59,22 @@ final class Opening extends View {
         try (InputStream in = c.getResources().openRawResource(which)) { return BitmapFactory.decodeStream(in); }
     }
 
-    /** How long it has been on the screen. It counts from the first time it is drawn, because starting up is slow. */
-    long time() { return from < 0 ? 0 : SystemClock.uptimeMillis() - from; }
+    /** How far it is. Only what was drawn counts, because a display that starts stands still now and then. */
+    long time() { return at; }
+
+    boolean drawn() { return first >= 0; }
+
+    private void tick() {
+        long now = SystemClock.uptimeMillis();
+        if (first < 0) first = last = now;
+        at += Math.min(now - last, 100);
+        last = now;
+        // The car stays in view until the headlights can be seen too.
+        if (!going && at >= Logic.Reel.WAIT) {
+            going = ready.getAsBoolean() || now - first > 12000;
+            if (!going) at = Logic.Reel.WAIT;
+        }
+    }
 
     private void end() {
         if (ended) return;
@@ -66,7 +83,7 @@ final class Opening extends View {
     }
 
     @Override protected void onDraw(Canvas c) {
-        if (from < 0) from = SystemClock.uptimeMillis();
+        tick();
         long t = time();
         draw(c, getWidth(), getHeight(), t);
         if (t >= Logic.Reel.END) end(); else postInvalidateOnAnimation();

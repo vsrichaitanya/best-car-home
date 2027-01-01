@@ -48,7 +48,7 @@ Do this while parked. The [setup guide](https://carhome.bytanmay.com/setup) show
 - **The old home screen keeps coming back:** some displays hide the choice. Try Settings, Apps, Default apps, Home app. With adb:
   `adb shell cmd package set-home-activity carhome.launcher/app.carhome.launcher.HomeActivity`
 - **Fuel figures don't show:** get Fuel Log from [its own project](https://github.com/mrtanmaypandey/fuel-log). Car Home can't read a copy from anywhere else.
-- **Mute doesn't stop the FM radio or AUX:** on many displays those don't go through Android, so no app can mute them.
+- **Mute doesn't stop the FM radio or AUX:** on many displays those don't go through Android, so no app can mute them. The mute button on the steering wheel usually does.
 - **Go back to the old home screen:** uninstall Car Home.
 - **Something else:** open an [issue](https://github.com/mrtanmaypandey/car-home/issues) with your display's Android version and screen size.
 
@@ -68,7 +68,9 @@ The place on the map comes from the display's own location, because neither app 
 
 ## Start-up picture
 
-When the display starts, the car appears with a greeting, its headlights blink, the screen goes dark, and Car Home shows. It takes five seconds, and a tap skips it. If Android Auto comes in between, it begins again afterwards. It doesn't show while driving.
+When the display starts, the car appears with a greeting, its headlights blink, the screen goes dark, and Car Home shows. It takes five seconds, and a tap skips it. While the display still shows its own logo, the car waits. If Android Auto comes in between, it begins again afterwards. It also shows when the display wakes up after the car was off for ten seconds or more. It doesn't show while driving.
+
+**If it doesn't show when the car starts:** try it under Settings, **Start-up picture**, **Try it**. If that page says **Android Auto covers it**, tap it and allow **Display over other apps** for Car Home.
 
 ![Start-up picture](docs/start.jpg)
 
@@ -88,7 +90,7 @@ Car Home can't run Android Auto itself. **[Open Headunit](https://github.com/and
 - **When the display starts**, Car Home shows first, also if the phone is already there. Open Headunit needs its screen for a moment to connect, so Android Auto may show for a second or two before Car Home comes back. It then keeps running behind Car Home, with its music, until you tap it. This is for the first three minutes, or until you open something. To let Android Auto stay in front instead, turn off **Car Home first** in Settings.
 - The **song** and artist come from whatever plays on the phone, such as Spotify. Choosing another playlist is done in Android Auto.
 - **Mute** also pauses the phone's music, and starts it again afterwards. The mute button on the steering wheel does the same if the display passes it on to Android.
-- **One sound at a time:** when a video, radio or music app on the display starts playing, Car Home pauses the phone's music after about two seconds. It stays paused until you press play. If the phone starts again while that app plays, the app is paused instead. This needs the permission for song names, and an app that tells Android it is playing, as YouTube does. Spoken directions still come through. Settings, **One sound at a time** turns it off.
+- **One sound at a time:** when a video or music app on the display starts playing, or you open the car's own radio from Car Home, the phone's music pauses after two or three seconds. It stays paused while you are in that app, also when you pause the video. When you go back to Car Home and the video has stopped, the music goes on. The radio plays on behind Car Home, so there the music stays paused until you press play, and that stops the radio on displays that allow it. If you start the phone's music while a video plays, the video pauses instead. This needs the permission for song names. Spoken directions still come through. Settings, **One sound at a time** turns it off.
 - The **Map** button opens Android Auto while the phone is connected. **Hold** it for the display's own maps app. While the phone is navigating, it shows the next turn, the road and the arrival time.
 - Prefer the car picture, fuel and parking? Choose **Full** under Settings, **Layout**. Android Auto then has a small button beside Mute.
 - **Work**, **Home**, **Fuel station** and **Parking** still open in the display's own maps app, because Android Auto can't be given a destination.

@@ -115,7 +115,14 @@ public class HomeActivity extends Activity {
     private boolean calmOn;
     /** Keeps Car Home in front while the display starts. */
     private final Logic.Start start = new Logic.Start();
-    private long nextQuestion, dark = -1;
+    private long nextQuestion, dark = -1, napped, started = -1, shownAt;
+    /** False until the home screen was made once since Android started this app. */
+    private static boolean begun;
+    /** The car's own radio was opened, and nothing else was started since. */
+    private boolean radio, others;
+    /** When Mute was last touched here. */
+    private long pressed = -9999;
+    private int checks;
     /** The picture at the start, and until when it may still begin: something else can be in front first. */
     private Opening opening;
     private long openBy = -1;
@@ -152,32 +159,76 @@ public class HomeActivity extends Activity {
         if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(wheelMute, f, Context.RECEIVER_NOT_EXPORTED); else registerReceiver(wheelMute, f);
         f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         f.addAction(Intent.ACTION_SCREEN_ON);
+        for (String s : SLEEPS) f.addAction(s);
+        for (String s : WAKES) f.addAction(s);
         if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(power, f, Context.RECEIVER_NOT_EXPORTED); else registerReceiver(power, f);
-        if (state == null) {
+        f = new IntentFilter(RADIO);
+        if (android.os.Build.VERSION.SDK_INT >= 33) registerReceiver(tuner, f, Context.RECEIVER_EXPORTED); else registerReceiver(tuner, f);
+        // What was saved of the screen says nothing if Android started the app anew.
+        if (state == null || !begun) {
+            started = SystemClock.elapsedRealtime();
             homeFirst();
-            if (starts()) openBy = SystemClock.elapsedRealtime() + 180000;
+            if (starts()) openBy = started + 180000;
         }
+        napped = Store.nap();
+        main.postDelayed(pulse, 5000);
         Welcome.maybe(getApplicationContext());
         new File(getFilesDir(), "opening.jpg").delete(); // From a version that had a welcome animation.
     }
+
+    /** How makers of car displays announce that the car was switched off and on. There is no common way. */
+    private static final String[] SLEEPS = {"com.fyt.boot.ACCOFF", "com.glsx.boot.ACCOFF", "com.cayboy.action.ACC_OFF", "com.carboy.action.ACC_OFF", "xy.android.acc.off", "android.intent.action.ACTION_MT_COMMAND_SLEEP_IN",
+        "autochips.intent.action.QB_POWEROFF", "com.syu.canbus.action.ACC_OFF", "com.ts.car.acc_off", "com.microntek.acc_off", "com.microntek.boot.ACCOFF", "android.intent.action.QUICKBOOT_POWEROFF"};
+    private static final String[] WAKES = {"com.fyt.boot.ACCON", "com.glsx.boot.ACCON", "com.cayboy.action.ACC_ON", "com.carboy.action.ACC_ON", "xy.android.acc.on", "android.intent.action.ACTION_MT_COMMAND_SLEEP_OUT",
+        "autochips.intent.action.QB_POWERON", "android.intent.action.QUICKBOOT_POWERON", "com.mediatek.intent.action.QUICKBOOT_POWERON", "com.mediatek.intent.action.BOOT_IPO"};
 
     /** Many displays only sleep when the car is switched off, so waking up counts as a start too. */
     private final BroadcastReceiver power = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
             long now = SystemClock.elapsedRealtime();
-            if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) dark = now;
-            else if (dark >= 0 && now - dark > 60000) {
-                homeFirst();
-                openBy = now + 180000;
-                if (visible) open();
-            }
+            String what = i.getAction();
+            if (Intent.ACTION_SCREEN_OFF.equals(what) || java.util.Arrays.asList(SLEEPS).contains(what)) {
+                if (dark < 0) dark = now;
+            } else if (dark >= 0) {
+                long gap = now - dark;
+                dark = -1;
+                woke(gap);
+            } else if (!Intent.ACTION_SCREEN_ON.equals(what) && now - started > 120000) woke(60000); // The car was switched on, whatever was before.
         }
     };
+
+    /** Notices a sleep that nothing announced: the clock that stops meanwhile falls behind. */
+    private final Runnable pulse = new Runnable() {
+        @Override public void run() {
+            main.postDelayed(this, 5000);
+            if (!getSystemService(android.os.PowerManager.class).isInteractive()) return;
+            long slept = Store.nap() - napped;
+            napped += slept;
+            if (slept < Logic.NAP) return;
+            dark = -1;
+            woke(slept);
+        }
+    };
+
+    private void woke(long gap) {
+        long now = SystemClock.elapsedRealtime();
+        napped = Store.nap();
+        if (gap < Logic.NAP || now - started < 5000) return;
+        started = now;
+        if (gap >= 60000) homeFirst();
+        openBy = now + 180000;
+        if (visible) open();
+    }
 
     private boolean starts() {
         int boot = Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, 0);
         android.content.SharedPreferences s = Store.prefs(this);
-        boolean starts = Logic.opening(s.getInt("opening boot", -1) != boot, !version().equals(s.getString("opening version", "")), SystemClock.elapsedRealtime(), Store.now(), s.getLong("alive", 0));
+        Store.begin(this);
+        long now = SystemClock.elapsedRealtime();
+        boolean first = !begun && now - Store.began < 180000;
+        begun = true;
+        long alive = first ? Store.before : s.getLong("alive", 0), slept = Store.nap() - (first ? Store.napBefore : s.getLong("nap", Store.nap()));
+        boolean starts = Logic.opening(s.getInt("opening boot", -1) != boot, !version().equals(s.getString("opening version", "")), now, slept, Store.now(), alive);
         s.edit().putInt("opening boot", boot).putString("opening version", version()).apply();
         return starts;
     }
@@ -187,13 +238,26 @@ public class HomeActivity extends Activity {
         boolean due = openBy > SystemClock.elapsedRealtime() && Store.prefs(this).getBoolean("start picture", true) && DriveService.kmh < 5;
         closeOpening();
         if (!due) { openBy = -1; return; }
-        opening = Opening.of(this, Store.prefs(this).getString("name", ""), this::seen);
+        opening = Opening.of(this, Store.prefs(this).getString("name", ""), () -> hasWindowFocus() && !logo(), this::seen);
         if (opening == null) { openBy = -1; return; }
         frame.addView(opening, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        shownAt = SystemClock.elapsedRealtime();
         main.postDelayed(ends, 9000); // Whatever happens, the home screen shows.
     }
 
-    private final Runnable ends = this::seen;
+    private final Runnable ends = new Runnable() {
+        @Override public void run() {
+            if (opening != null && opening.drawn() && SystemClock.elapsedRealtime() - shownAt < 30000) main.postDelayed(this, 1000); else seen();
+        }
+    };
+
+    /** Whether Android still shows the display's own logo on top of everything. Where it doesn't tell, it is taken to be gone. */
+    private static boolean logo() {
+        try {
+            java.lang.reflect.Method get = Class.forName("android.os.SystemProperties").getMethod("get", String.class);
+            return "0".equals(get.invoke(null, "service.bootanim.exit")) || "running".equals(get.invoke(null, "init.svc.bootanim"));
+        } catch (ReflectiveOperationException | RuntimeException e) { return false; }
+    }
 
     private void seen() {
         openBy = -1;
@@ -301,6 +365,11 @@ public class HomeActivity extends Activity {
         if (muted && !wheel) muted(false);
         unregisterReceiver(wheelMute);
         unregisterReceiver(power);
+        unregisterReceiver(tuner);
+        main.removeCallbacks(pulse);
+        main.removeCallbacks(tuned);
+        main.removeCallbacks(later);
+        main.removeCallbacks(still);
         start.end();
         main.removeCallbacks(starting);
         main.removeCallbacks(listen);
@@ -647,7 +716,9 @@ public class HomeActivity extends Activity {
     }
 
     private void open(Apps.App a) {
-        if (go(a.intent())) Apps.used(this, a); else say("Couldn't open " + a.name);
+        if (!go(a.intent())) { say("Couldn't open " + a.name); return; }
+        Apps.used(this, a);
+        if (Apps.radio(this, Apps.pkg(a.id))) radio();
     }
 
     private void build() {
@@ -829,7 +900,10 @@ public class HomeActivity extends Activity {
     private void openButton(int slot, String name) {
         String id = Apps.button(this, slot);
         if (id != null && Apps.pkg(id).equals(Apps.FUEL)) { openFuel(null); return; }
-        if (id != null && go(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(ComponentName.unflattenFromString(id)))) return;
+        if (id != null && go(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(ComponentName.unflattenFromString(id)))) {
+            if (Apps.radio(this, Apps.pkg(id))) radio();
+            return;
+        }
         if (slot == Apps.BLUETOOTH && go(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS))) return;
         chooseButton(slot, name);
     }
@@ -1204,6 +1278,11 @@ public class HomeActivity extends Activity {
 
     private void key(int code) {
         if (muted && phoneHeld && code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) { mute(); return; }
+        if (radio && code == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && phone.on() && !media.heard() && Media.isPhone(media.current())) {
+            endRadio();
+            main.postDelayed(() -> { media.toggle(true); showMedia(); }, 700);
+            return;
+        }
         boolean sent = media.press(code);
         showMedia();
         if (sent || code != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) return;
@@ -1227,6 +1306,7 @@ public class HomeActivity extends Activity {
 
     private void mute() {
         AudioManager am = getSystemService(AudioManager.class);
+        pressed = SystemClock.elapsedRealtime();
         if (muted) {
             boolean resume = phoneHeld && !media.goesOn();
             if (focused) am.abandonAudioFocus(focus);
@@ -1239,27 +1319,39 @@ public class HomeActivity extends Activity {
         boolean car = phoneApp && (phone.on() || media.heard()), loud = car && media.loud();
         if (!car || media.local()) {
             focused = am.requestAudioFocus(focus, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
-            if (!focused && !loud) return;
         }
         muted(true);
+        main.removeCallbacks(later);
         if (loud) holdPhone();
-        // Together with another app it may play without having said so. This key can't start it by mistake.
-        else if (car && media.sound()) media.pausePhone();
+        else if (car && media.sound()) main.postDelayed(later, 900);
     }
+
+    /**
+     * Together with another app the phone may play without having said so. An app that still says it plays, after it was
+     * asked for quiet, never did: then the sound is the phone's. Otherwise a key that can't start it by mistake must do.
+     */
+    private final Runnable later = () -> {
+        if (!muted || phoneHeld) return;
+        if (media.sound() && media.local() && media.unsure()) holdPhone(); else media.pausePhone();
+    };
 
     private void holdPhone() {
         phoneHeld = true;
         unsure = !media.heard();
         media.flip();
         showMedia();
+        checks = 0;
         main.removeCallbacks(still);
-        main.postDelayed(still, 5000);
+        main.postDelayed(still, 4000);
     }
 
     /** The key may have been lost, or have started what was already paused. */
-    private final Runnable still = () -> {
-        if (!muted || !phoneHeld) return;
-        if (media.goesOn()) media.flip(); else if (!unsure && media.heard()) media.pausePhone();
+    private final Runnable still = new Runnable() {
+        @Override public void run() {
+            if (!muted || !phoneHeld) return;
+            if (media.goesOn()) media.flip(); else if (!unsure && media.heard()) media.pausePhone();
+            if (++checks < 3) main.postDelayed(this, 4000);
+        }
     };
 
     /** The mute button on the steering wheel, on displays that let Android do the muting. The Mute button here follows it. */
@@ -1268,6 +1360,7 @@ public class HomeActivity extends Activity {
             if (i.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1) != AudioManager.STREAM_MUSIC) return;
             boolean now = getSystemService(AudioManager.class).isStreamMute(AudioManager.STREAM_MUSIC);
             if (now == muted) return; // Our own doing.
+            if (!now && SystemClock.elapsedRealtime() - pressed < 3000) return; // Some displays take it back at once. The phone is paused all the same.
             if (!now) { mute(); return; }
             wheel = muted = true;
             phoneHeld = false;
@@ -1315,10 +1408,42 @@ public class HomeActivity extends Activity {
         @Override public void run() {
             listens = phone.on() && oneSound();
             if (!listens) return;
-            media.oneSound(muted);
+            boolean other = media.local();
+            if (other && !others) radio = false; // It took the radio's place.
+            others = other;
+            if (media.oneSound(muted, visible, radio) == Logic.OneSound.PAUSE_OTHER && radio) {
+                endRadio();
+                // Asking the radio for quiet may have stopped the phone as well.
+                main.postDelayed(() -> { if (!radio && !muted && phone.on() && !media.local() && !media.playsOn()) media.toggle(true); }, 4500);
+            }
             main.postDelayed(this, 500);
         }
     };
+
+    /** What the radio of many of these displays tells its home screen; 2 means that it was opened. */
+    private static final String RADIO = "com.txznet.launcher.radio.action.recv";
+    private final BroadcastReceiver tuner = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { if (i.getIntExtra("action", 0) == 2 && !radio) radio(); }
+    };
+
+    /** The car's own radio is opened: the phone's music pauses, as for a video. It may have been opened before, so this begins anew. */
+    private void radio() {
+        radio = false;
+        media.forget();
+        main.removeCallbacks(tuned);
+        main.postDelayed(tuned, 1100);
+    }
+
+    private final Runnable tuned = () -> radio = true;
+
+    /** Radios stop, or hand back the car's speakers, when another app takes the sound for good. It is given back at once. */
+    private void endRadio() {
+        radio = false;
+        AudioManager am = getSystemService(AudioManager.class);
+        AudioManager.OnAudioFocusChangeListener l = change -> {};
+        am.requestAudioFocus(l, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
+        am.abandonAudioFocus(l);
+    }
 
     // ---- Opening things ----
     private void say(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
@@ -1507,7 +1632,7 @@ public class HomeActivity extends Activity {
         int away = Apps.hidden(this).size();
         setting(list, "Hide apps", away == 0 ? "Hold any app to hide it" : "Tap to bring apps back", away == 0 ? "None hidden" : away + " hidden", this::openHidden);
         boolean one = Store.prefs(this).getBoolean("one sound", true);
-        if (phoneApp) setting(list, "One sound at a time", !media.allowed ? "Needs notification access, like song names" : "A video or radio here pauses the phone's music", !media.allowed ? "Allow" : one ? "On" : "Off", () -> {
+        if (phoneApp) setting(list, "One sound at a time", !media.allowed ? "Needs notification access, like song names" : "A video or the radio pauses the phone's music", !media.allowed ? "Allow" : one ? "On" : "Off", () -> {
             if (!media.allowed) { allowSongs(); return; }
             Store.prefs(this).edit().putBoolean("one sound", !one).apply();
             sounds();
@@ -1642,6 +1767,9 @@ public class HomeActivity extends Activity {
         setting(list, "Your name", name.isEmpty() ? "It says only \u201cHi\u201d until you add it" : "Stays on this display", name.isEmpty() ? "Add" : name, this::askName);
         setting(list, "Show it", "Five seconds, when the display starts. A tap skips it", on ? "On" : "Off", () -> { Store.prefs(this).edit().putBoolean("start picture", !on).apply(); openStart(); });
         if (on) setting(list, "Try it", "See it now", "Play", () -> { openBy = SystemClock.elapsedRealtime() + 1000; open(); });
+        if (on && phoneApp && !mayStart()) setting(list, "Android Auto covers it", "Allow \u201cDisplay over other apps\u201d for Car Home", "Allow", () -> {
+            if (!go(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.fromParts("package", getPackageName(), null)))) say("This display's settings have no page for this");
+        });
         put(s, list, 0, 98, grid.at[Logic.SHEET][2], grid.at[Logic.SHEET][3] - 98);
     }
 

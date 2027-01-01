@@ -110,6 +110,15 @@ final class Apps {
 
     static String pkg(String id) { return id.substring(0, id.indexOf('/')); }
 
+    /** Whether it is the car's own radio. Its sound doesn't go through Android, so opening it is the only sign. */
+    static boolean radio(Context c, String pkg) {
+        try {
+            PackageManager pm = c.getPackageManager();
+            android.content.pm.ApplicationInfo a = pm.getApplicationInfo(pkg, 0);
+            return (a.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0 && Logic.radio(pkg, pm.getApplicationLabel(a).toString());
+        } catch (PackageManager.NameNotFoundException e) { return false; }
+    }
+
     static boolean installed(Context c, String pkg) { return c.getPackageManager().getLaunchIntentForPackage(pkg) != null; }
 
     /** The app for one of the four buttons: the driver's choice, else a likely one, else null. */

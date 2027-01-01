@@ -25,5 +25,18 @@ final class Store {
     static boolean clockSet(Context c) { return now() >= Math.max(1_790_000_000_000L, prefs(c).getLong("alive", 0)); }
 
     /** Remembers that the car is on, to know later how long it was off. */
-    static void alive(Context c) { if (clockSet(c)) prefs(c).edit().putLong("alive", now()).apply(); }
+    static void alive(Context c) { if (clockSet(c)) prefs(c).edit().putLong("alive", now()).putLong("nap", nap()).apply(); }
+
+    /** How long the display has slept since it started. */
+    static long nap() { return SystemClock.elapsedRealtime() - SystemClock.uptimeMillis(); }
+
+    /** What was saved before this run, and when this run began. The service may save again before the screen asks. */
+    static long before, napBefore, began = -1;
+
+    static void begin(Context c) {
+        if (began >= 0) return;
+        began = SystemClock.elapsedRealtime();
+        before = prefs(c).getLong("alive", 0);
+        napBefore = prefs(c).getLong("nap", nap());
+    }
 }

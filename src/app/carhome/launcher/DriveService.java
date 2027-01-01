@@ -49,6 +49,7 @@ public class DriveService extends Service implements LocationListener {
 
     @Override public void onCreate() {
         super.onCreate();
+        Store.begin(this);
         log(this);
         Logic.units = Store.prefs(this).getInt("units", Logic.unitsFor(Locale.getDefault().getCountry())); // Android can restart this without the home screen.
         getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("drive", "Trip and speed", NotificationManager.IMPORTANCE_MIN));

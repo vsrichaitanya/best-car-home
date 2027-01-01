@@ -159,7 +159,7 @@ public class Preview {
     /** The picture at the start with its headlights on, also without a name and with a long one, and a few moments of it. */
     static void opening(String n, int w, int h) throws Exception {
         for (String name : new String[] {"Asha", "", "Bartholomew Longname"}) for (int t : name.equals("Asha") && w == 1280 ? new int[] {300, 1000, 1700, 3000, 3900, 4700} : new int[] {3000}) {
-            Opening o = Opening.of(new HomeActivity(), name, null);
+            Opening o = Opening.of(new HomeActivity(), name, () -> true, null);
             if (o == null) throw new IllegalStateException("no picture");
             BufferedImage i = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
             o.draw(new Canvas(i.createGraphics()), w, h, t);

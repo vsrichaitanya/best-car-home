@@ -419,6 +419,8 @@ final class Logic {
         }
     }
 
+    static boolean radio(String app, String name) { return java.util.regex.Pattern.compile("radio|\\bfm\\b").matcher((app + " " + name).toLowerCase(Locale.ROOT)).find(); }
+
     /** Bluetooth music on the display comes from the phone. */
     static boolean passesOn(String app) {
         String a = app.toLowerCase(java.util.Locale.ROOT);
@@ -434,41 +436,49 @@ final class Logic {
      * music as a player of theirs, which starts together with it and is no reason to pause anything.
      */
     static final class OneSound {
-        static final int NOTHING = 0, TURN_PHONE = 1, PAUSE_PHONE = 2, PAUSE_OTHER = 3;
-        private static final long QUIET = 5000, TOGETHER = 4000;
-        private boolean known, was, fresh, waiting, ours, on;
-        private long began, quiet, onSince, sent = -1;
+        static final int NOTHING = 0, TURN_PHONE = 1, PAUSE_PHONE = 2, PAUSE_OTHER = 3, PLAY_PHONE = 4;
+        private static final long QUIET = 5000, TOGETHER = 4000, BY_ITSELF = 10000, LEFT = 3000, AWAY = 2500;
+        private boolean known, was, fresh, waiting, ours, on, held, left;
+        private long began, quiet, onSince, sent = -1, stopped, leftAt;
+        private int again;
 
         void reset() { known = false; }
 
         /**
          * Asked twice a second. other: another app plays. moved: when the phone's song last moved on, below 0 if the phone
          * never tells, and gap: how often it tells. says: Open Headunit names the songs and calls this one playing.
-         * maybe: the phone is only thought to play.
+         * maybe: the phone is only thought to play. gone: the driver has left that app, for Car Home or by closing it.
+         *
+         * Until then the phone stays paused, also while the video is: some displays start it again by themselves at
+         * once. Afterwards it goes on, if it played before.
          */
-        int step(long now, boolean other, long moved, long gap, boolean says, boolean maybe) {
+        int step(long now, boolean other, long moved, long gap, boolean says, boolean maybe, boolean gone) {
             long window = Math.max(3000, 2 * gap + 1000);
             boolean plays = moved >= 0 ? now < moved + window : says || maybe;
             if (!known) {
                 known = true;
                 was = other;
                 on = plays;
-                fresh = waiting = ours = false;
-                began = now;
+                fresh = waiting = ours = held = false;
+                left = gone;
+                began = leftAt = now;
+                stopped = now - BY_ITSELF;
                 quiet = onSince = now - QUIET;
                 sent = -1;
                 return NOTHING;
             }
-            boolean starts = plays && !on;
+            if (gone != left) { left = gone; leftAt = now; }
+            boolean starts = plays && !on, sure = moved >= 0 || says;
             if (starts) onSince = now;
             on = plays;
             if (other && !was) {
                 if (now - quiet >= QUIET) fresh = ours = true;
                 began = now;
                 waiting = fresh && plays && now - onSince >= TOGETHER;
-                if (!waiting) fresh = false;
+                if (!waiting) fresh = false; else { held = true; again = 0; }
             } else if (!other && was) {
-                quiet = now;
+                quiet = stopped = now;
+                if (waiting) held = false; // It was never paused.
                 waiting = false;
             }
             was = other;
@@ -477,7 +487,7 @@ final class Logic {
                 boolean still = moved > sent + 2000 && now < moved + gap + 1000;
                 if (still || now > sent + 6000 + gap) {
                     sent = -1;
-                    if (still && other) return TURN_PHONE;
+                    if (still && (other || held && !gone)) return TURN_PHONE;
                 }
                 return NOTHING;
             }
@@ -488,7 +498,17 @@ final class Logic {
                 }
                 return now - began < 3000 ? NOTHING : done(says ? TURN_PHONE : maybe ? PAUSE_PHONE : NOTHING, now);
             }
-            if (starts && other && ours && now - began >= QUIET && (moved >= 0 || says)) return PAUSE_OTHER;
+            if (held && !other && gone) {
+                // Stopped from here, and not by leaving: then nothing should start instead.
+                if (plays || stopped > leftAt + LEFT) held = false;
+                else if (now - Math.max(stopped, leftAt) >= AWAY) { held = false; return PLAY_PHONE; }
+                return NOTHING;
+            }
+            if (held && (!other && plays || other && starts && sure)) {
+                if ((now - stopped < BY_ITSELF || other && now - began < QUIET) && again < 3) { again++; return done(sure ? TURN_PHONE : PAUSE_PHONE, now); }
+                held = false; // So late it was the driver.
+            }
+            if (starts && other && ours && now - began >= QUIET && sure) return PAUSE_OTHER;
             return NOTHING;
         }
 
@@ -610,15 +630,19 @@ final class Logic {
 
     /**
      * Whether Car Home was opened because the display started, and not because Android closed it for a while. Each version
-     * also shows its picture once. up: time since the display started. alive: when Car Home last ran.
+     * also shows its picture once. up: time since the display started. slept: how long it has slept since Car Home last
+     * ran, at alive.
      */
-    static boolean opening(boolean newBoot, boolean newVersion, long up, long now, long alive) {
-        return newBoot || newVersion || up < 120000 || now < alive || now - alive > 120000;
+    static boolean opening(boolean newBoot, boolean newVersion, long up, long slept, long now, long alive) {
+        return newBoot || newVersion || up < 120000 || slept >= NAP || now < alive || now - alive > 120000;
     }
+
+    /** The shortest sleep that counts as the car having been switched off. */
+    static final long NAP = 10000;
 
     /** The picture at the start, in milliseconds: it appears, the headlights blink twice and stay on, it goes dark, and the home screen shows. */
     static final class Reel {
-        static final long HOME = 4500, END = 5000, DARK = 3500;
+        static final long HOME = 4500, END = 5000, DARK = 3500, WAIT = 700;
         private static final long[] ON = {1500, 2050, 2600}, OFF = {1780, 2330, 9999};
         private Reel() {}
 

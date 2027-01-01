@@ -100,9 +100,11 @@ final class Media {
     MediaController current() {
         MediaController first = null, paused = null, car = null;
         String last = lastApp();
+        boolean phonePlays = plays(), here = phone && car() != null;
         for (MediaController m : watched) {
             if (isPhone(m)) car = m;
-            if (isPhone(m) ? plays() : playing(m)) {
+            if ((phonePlays || here) && echo(m)) continue;
+            if (isPhone(m) ? phonePlays : playing(m)) {
                 if (m.getSessionToken().equals(newest)) return remember(m);
                 if (first == null) first = m;
             } else if (paused == null && m.getPackageName().equals(last) && title(m) != null) {
@@ -172,8 +174,7 @@ final class Media {
     boolean heard() {
         if (!plays()) return false;
         if (SystemClock.elapsedRealtime() < told + EVENT) return true;
-        for (MediaController m : watched) if (!isPhone(m) && playing(m)) return false;
-        return phone || car() != null;
+        return !local() && (phone || car() != null);
     }
 
     /**
@@ -190,9 +191,7 @@ final class Media {
         int says = s == null ? PlaybackState.STATE_NONE : s.getState();
         boolean sound = sound();
         if (sound && !sounded && now > told + SOUND) {
-            boolean other = false;
-            for (MediaController m : watched) other |= !isPhone(m) && playing(m);
-            plays = other ? says == PlaybackState.STATE_PLAYING : says != PlaybackState.STATE_PAUSED;
+            plays = local() ? says == PlaybackState.STATE_PLAYING : says != PlaybackState.STATE_PAUSED;
         }
         sounded = sound;
         long at = s == null ? -1 : s.getLastPositionUpdateTime();
@@ -235,39 +234,57 @@ final class Media {
 
     /** Whether Mute has to pause the phone. Its state may be wrong, so without a position to go by any sound counts. */
     boolean loud() {
-        if (local()) return heard();
+        boolean plays = plays(), local = local();
         Boolean m = moves();
-        return m != null ? m : heard() || sound();
+        if (local) return m != null && m; // Both say so, and only a song that moves on is proof.
+        return plays || (m != null ? m : sound());
     }
 
-    /** True if a player on the display itself is on. Bluetooth only passes on what the phone plays. */
-    boolean local() {
-        for (MediaController m : watched) if (!isPhone(m) && !m.getPackageName().equals("com.android.bluetooth") && playing(m)) return true;
-        return false;
+    /** Whether nothing at all tells if the phone plays. */
+    boolean unsure() {
+        MediaController car = car();
+        PlaybackState s = car == null ? null : car.getPlaybackState();
+        return moves() == null && (s == null || s.getState() != PlaybackState.STATE_PAUSED);
     }
 
-    /** Another app that plays, but not one that only passes on what the phone plays. */
-    private MediaController other() {
+    /** True if a player on the display itself is on. */
+    boolean local() { return other() != null; }
+
+    /** The phone's own music, shown by the display as a player of its own: by Bluetooth, or with the very same song. */
+    private boolean echo(MediaController m) {
+        if (isPhone(m)) return false;
+        if (Logic.passesOn(m.getPackageName())) return true;
         MediaController car = car();
         String song = car == null || !named(car) ? null : title(car);
-        for (MediaController m : watched) if (!isPhone(m) && playing(m) && !Logic.passesOn(m.getPackageName()) && (song == null || !song.equals(title(m)))) return m;
+        return song != null && song.equals(title(m));
+    }
+
+    private MediaController other() {
+        for (MediaController m : watched) if (!isPhone(m) && playing(m) && !echo(m)) return m;
         return null;
     }
 
     private final Logic.OneSound one = new Logic.OneSound();
+    private String otherApp = "";
 
     void forget() { one.reset(); }
 
-    /** Pauses the phone when another app begins to play, or that app when the phone does. */
-    void oneSound(boolean muted) {
+    /**
+     * Pauses the phone when another app begins to play, or that app when the phone does, and returns what it did.
+     * home: Car Home is in front. radio: the car's own radio is on, which Android knows nothing of.
+     */
+    int oneSound(boolean muted, boolean home, boolean radio) {
         MediaController other = other(), car = car();
-        if (car == null || muted) { one.reset(); return; }
-        boolean maybe = plays(), says = named(car) && playing(car);
-        int todo = one.step(SystemClock.elapsedRealtime(), other != null, moved, gap, says, maybe);
+        if (car == null || muted) { one.reset(); return Logic.OneSound.NOTHING; }
+        if (other != null) otherApp = other.getPackageName();
+        boolean maybe = plays(), says = named(car) && playing(car), closed = !radio && !otherApp.isEmpty() && !has(otherApp);
+        int todo = one.step(SystemClock.elapsedRealtime(), other != null || radio, moved, gap, says, maybe, home || closed);
         if (todo == Logic.OneSound.TURN_PHONE) toggle(false);
+        else if (todo == Logic.OneSound.PLAY_PHONE) toggle(true);
         else if (todo == Logic.OneSound.PAUSE_PHONE) pausePhone();
-        else if (todo == Logic.OneSound.PAUSE_OTHER) other.getTransportControls().pause();
+        else if (todo == Logic.OneSound.PAUSE_OTHER && other != null) other.getTransportControls().pause();
         if (todo != Logic.OneSound.NOTHING) onChange.run();
+        return todo;
     }
 
     /** Presses that key for Mute. What is thought of the phone turns around with it, right or wrong. */

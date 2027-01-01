@@ -193,15 +193,15 @@ public class LogicTest {
     static final class Room {
         final Logic.OneSound one = new Logic.OneSound();
         long t = 100000, moved = -1;
-        boolean phone = true, app, tells = true, says = true, deaf;
+        boolean phone = true, app, tells = true, says = true, deaf, home;
         String did = "";
         Room run(int ms) {
             for (long end = t + ms; t < end; t += 500) {
                 if (phone && tells && t % 1000 == 0) moved = t;
-                int d = one.step(t, app, tells ? moved : -1, 1000, says && phone, phone);
+                int d = one.step(t, app, tells ? moved : -1, 1000, says && phone, phone, home);
                 if (d == 0) continue;
                 did += d;
-                if (d == 1 && !deaf) phone = !phone; else if (d == 2) phone = false; else if (d == 3) app = false;
+                if ((d == 1 || d == 4) && !deaf) phone = !phone; else if (d == 2) phone = false; else if (d == 3) app = false;
                 deaf = false;
             }
             return this;
@@ -222,6 +222,27 @@ public class LogicTest {
     @Test public void aVideoThatStutters() {
         Room r = new Room(); r.run(20000);
         r.app = true; r.run(500); r.app = false; r.run(1000); r.app = true; r.run(4000); assertEquals("1", r.did); assertFalse(r.phone);
+    }
+    @Test public void untilTheVideoAppIsLeft() {
+        for (int kind = 0; kind < 3; kind++) for (int lag = 500; lag <= 6000; lag += 500) {
+            String key = kind < 2 ? "1" : "2", at = "kind " + kind + ", " + lag + " ms: ";
+            Room r = new Room(); r.tells = kind == 0; r.says = kind < 2; r.run(20000);
+            r.app = true; r.run(40000); assertEquals(at, key, r.did);
+            r.app = false; r.run(lag); r.phone = true; r.run(5000); assertEquals(at + "it starts by itself", key + key, r.did); assertFalse(r.phone);
+            r.run(60000); r.app = true; r.run(30000); r.app = false; r.run(30000); assertFalse(at + "another video", r.phone); assertEquals(key + key, r.did);
+            r.home = true; r.run(5000); assertEquals(at + "then the music goes on", key + key + "4", r.did); assertTrue(r.phone);
+            r.run(60000); assertEquals(key + key + "4", r.did);
+        }
+        Room r = new Room(); r.run(20000); r.app = true; r.run(20000); r.home = true; r.run(2000); r.app = false; r.run(1000); r.phone = true; r.run(20000); assertEquals("the display starts it on leaving", "1", r.did); assertTrue(r.phone);
+        r = new Room(); r.run(20000); r.app = true; r.run(20000); r.app = false; r.run(20000); r.phone = true; r.run(20000); assertEquals("the driver starts it", "1", r.did); assertTrue(r.phone);
+        r = new Room(); r.home = true; r.run(20000); r.app = true; r.run(20000); r.app = false; r.run(30000); assertEquals("stopped from the home screen", "1", r.did); assertFalse(r.phone);
+        r = new Room(); r.phone = false; r.run(20000); r.app = true; r.run(20000); r.app = false; r.run(5000); r.home = true; r.run(30000); assertEquals("it didn't play before", "", r.did); assertFalse(r.phone);
+        r = new Room(); r.run(20000); r.app = true; r.run(1000); r.app = false; r.run(20000); r.home = true; r.run(20000); assertEquals("only for a second", "", r.did); assertTrue(r.phone);
+    }
+    @Test public void theCarsOwnRadio() {
+        for (String s : new String[] {"com.tw.radio", "com.syu.radio", "com.android.fmradio", "com.maker.fm"}) assertTrue(s, Logic.radio(s, "x"));
+        assertTrue(Logic.radio("com.maker.tuner", "Radio")); assertTrue(Logic.radio("com.maker.tuner", "FM")); assertFalse(Logic.radio("com.google.android.youtube", "YouTube")); assertFalse(Logic.radio("com.tw.music", "Music"));
+        assertTrue(Logic.passesOn("com.tw.bt"));
     }
     @Test public void theKeyIsLost() {
         Room r = new Room(); r.run(20000); r.deaf = true; r.app = true; r.run(20000); assertEquals("11", r.did); assertFalse(r.phone);
@@ -254,9 +275,10 @@ public class LogicTest {
     }
     @Test public void whenThePictureShows() {
         long now = 1_800_000_000_000L, min = 60000;
-        assertTrue("the display started", Logic.opening(true, false, 20000, now, now - 1000)); assertTrue("just installed", Logic.opening(false, true, 900 * min, now, now - 1000));
-        assertTrue("sleeps, and closes its apps", Logic.opening(false, false, 900 * min, now, now - 30 * min)); assertTrue("the clock is behind", Logic.opening(false, false, 900 * min, now, now + min));
-        assertTrue("displays that don't count their starts", Logic.opening(false, false, 30000, now, now - 1000)); assertFalse("closed by Android during a drive", Logic.opening(false, false, 40 * min, now, now - 20000));
+        assertTrue("the display started", Logic.opening(true, false, 20000, 0, now, now - 1000)); assertTrue("just installed", Logic.opening(false, true, 900 * min, 0, now, now - 1000));
+        assertTrue("sleeps, and closes its apps", Logic.opening(false, false, 900 * min, 0, now, now - 30 * min)); assertTrue("the clock is behind", Logic.opening(false, false, 900 * min, 0, now, now + min));
+        assertTrue("displays that don't count their starts", Logic.opening(false, false, 30000, 0, now, now - 1000)); assertFalse("closed by Android during a drive", Logic.opening(false, false, 40 * min, 0, now, now - 20000));
+        assertTrue("a short sleep", Logic.opening(false, false, 900 * min, 15000, now, now - 20000)); assertFalse("a moment", Logic.opening(false, false, 900 * min, 3000, now, now - 20000));
     }
     static String turn(int kind, int side) { return Logic.Turn.of(300, kind, side, -1, "", -1, "").what(); }
     @Test public void nextTurnInWords() {
