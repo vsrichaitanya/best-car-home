@@ -438,11 +438,14 @@ final class Logic {
     static final class OneSound {
         static final int NOTHING = 0, TURN_PHONE = 1, PAUSE_PHONE = 2, PAUSE_OTHER = 3, PLAY_PHONE = 4;
         private static final long QUIET = 5000, TOGETHER = 4000, BY_ITSELF = 10000, LEFT = 3000, AWAY = 2500;
-        private boolean known, was, fresh, waiting, ours, on, held, left;
+        private boolean known, was, fresh, waiting, ours, on, held, left, begun;
         private long began, quiet, onSince, sent = -1, stopped, leftAt;
         private int again;
 
-        void reset() { known = false; }
+        void reset() { known = held = false; }
+
+        /** Whether the phone is kept paused until the other app is left. */
+        boolean holds() { return held; }
 
         /**
          * Asked twice a second. other: another app plays. moved: when the phone's song last moved on, below 0 if the phone
@@ -459,7 +462,7 @@ final class Logic {
                 known = true;
                 was = other;
                 on = plays;
-                fresh = waiting = ours = held = false;
+                fresh = waiting = ours = held = begun = false;
                 left = gone;
                 began = leftAt = now;
                 stopped = now - BY_ITSELF;
@@ -468,8 +471,9 @@ final class Logic {
                 return NOTHING;
             }
             if (gone != left) { left = gone; leftAt = now; }
-            boolean starts = plays && !on, sure = moved >= 0 || says;
-            if (starts) onSince = now;
+            boolean sure = moved >= 0 || says;
+            if (plays && !on) { begun = true; onSince = now; } else if (!plays || now - onSince > 3000) begun = false;
+            boolean starts = begun && sure; // It can take a moment to say so.
             on = plays;
             if (other && !was) {
                 if (now - quiet >= QUIET) fresh = ours = true;
@@ -504,11 +508,12 @@ final class Logic {
                 else if (now - Math.max(stopped, leftAt) >= AWAY) { held = false; return PLAY_PHONE; }
                 return NOTHING;
             }
-            if (held && (!other && plays || other && starts && sure)) {
+            if (held && (!other && plays || other && starts)) {
+                begun = false;
                 if ((now - stopped < BY_ITSELF || other && now - began < QUIET) && again < 3) { again++; return done(sure ? TURN_PHONE : PAUSE_PHONE, now); }
                 held = false; // So late it was the driver.
             }
-            if (starts && other && ours && now - began >= QUIET && sure) return PAUSE_OTHER;
+            if (starts && other && ours && now - began >= QUIET) { begun = false; return PAUSE_OTHER; }
             return NOTHING;
         }
 
@@ -516,6 +521,56 @@ final class Logic {
             fresh = waiting = false;
             if (what == TURN_PHONE) sent = now;
             return what;
+        }
+    }
+
+    /**
+     * Apps that play without telling Android's list of players, as some video apps and the display's own do. Android still
+     * says how many sounds play and of which kind, but not whose they are. A film's sound can't be the phone's. Any other
+     * counts only in an app that was opened from Car Home, when it joins music of the phone that played already.
+     */
+    static final class Untold {
+        static final long FILM = 1500, OTHER = 4000, STEADY = 5000, SETTLED = 12000, LATELY = 6000;
+        private int films, base, level;
+        private long since = -1, based, began, played = -1;
+        private boolean on, film, wasHome;
+
+        /** Whether a film's sound is there that wasn't on the home screen. */
+        boolean more(int films) { return films > this.films; }
+
+        /**
+         * Asked twice a second. app: what was opened from Car Home, empty if that is not known. tells: that app is known to
+         * say itself when it plays. phone: the phone plays.
+         */
+        boolean step(long now, int films, int others, boolean home, String app, boolean tells, boolean phone) {
+            if (!phone) played = -1; else if (played < 0) played = now;
+            if (!on && home) {
+                this.films = wasHome ? Math.min(this.films, films) : films;
+                if (others >= base || now - based > LATELY) { base = others; based = now; } // Between two songs there may be none.
+                since = -1;
+            }
+            wasHome = home;
+            if (on) {
+                // Once the phone has become quiet, this many sounds are the app's, with any that is kept open for nothing.
+                if (!film && !home && now - began >= SETTLED) level = Math.max(level, others);
+                on = !(tells && !home) && (film ? more(films) : others > 0 && (!home || (level > 0 ? others >= level : others > base)));
+                return on;
+            }
+            if (home) return false;
+            this.films = Math.min(this.films, films);
+            film = more(films);
+            boolean other = !film && !app.isEmpty() && others > base;
+            if (tells || !film && !other) { since = -1; return false; }
+            if (since < 0) {
+                since = now;
+                if (other && (played < 0 || now - played < STEADY)) { base = others; since = -1; return false; } // The phone's own.
+            }
+            if (now - since < (film ? FILM : OTHER)) return false;
+            on = true;
+            level = 0;
+            began = now;
+            since = -1;
+            return true;
         }
     }
 

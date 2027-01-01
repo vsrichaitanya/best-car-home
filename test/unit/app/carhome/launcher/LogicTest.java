@@ -239,6 +239,29 @@ public class LogicTest {
         r = new Room(); r.phone = false; r.run(20000); r.app = true; r.run(20000); r.app = false; r.run(5000); r.home = true; r.run(30000); assertEquals("it didn't play before", "", r.did); assertFalse(r.phone);
         r = new Room(); r.run(20000); r.app = true; r.run(1000); r.app = false; r.run(20000); r.home = true; r.run(20000); assertEquals("only for a second", "", r.did); assertTrue(r.phone);
     }
+    private static boolean untold(Logic.Untold u, long[] t, int ms, int films, int others, boolean home, String app, boolean tells, boolean phone) {
+        boolean on = false;
+        for (long end = t[0] + ms; t[0] < end; t[0] += 500) on = u.step(t[0], films, others, home, app, tells, phone);
+        return on;
+    }
+    @Test public void appsThatDontSayTheyPlay() {
+        for (boolean film : new boolean[] {true, false}) for (int kept = 0; kept <= 1; kept++) { // kept: Open Headunit keeps its sound open while paused.
+            Logic.Untold u = new Logic.Untold(); long[] t = {100000}; int f = film ? 1 : 0, o = film ? 0 : 1; String at = "film " + film + ", kept " + kept;
+            assertFalse(untold(u, t, 10000, 0, 1, true, "", false, true));
+            assertFalse(at, untold(u, t, 10000, 0, 1, false, "app", false, true));
+            assertFalse("a moment", untold(u, t, 1500, f, 1 + o, false, "app", false, true));
+            assertTrue(at, untold(u, t, 4000, f, 1 + o, false, "app", false, true));
+            assertTrue(at, untold(u, t, 20000, f, kept + o, false, "app", false, false));
+            assertFalse("left, " + at, untold(u, t, 2000, 0, kept, true, "", false, false));
+        }
+        Logic.Untold u = new Logic.Untold(); long[] t = {100000};
+        untold(u, t, 10000, 0, 1, true, "", false, true);
+        assertFalse("it says so itself", untold(u, t, 20000, 1, 1, false, "app", true, true));
+        assertFalse("not known what was opened", untold(u, t, 20000, 0, 2, false, "", false, true));
+        u = new Logic.Untold(); untold(u, t, 10000, 0, 0, true, "", false, false); untold(u, t, 10000, 0, 0, false, "app", false, false);
+        assertFalse("the phone's own, begun later", untold(u, t, 30000, 0, 1, false, "app", false, true));
+        u = new Logic.Untold(); assertFalse("a film's sound that is always there", untold(u, t, 10000, 1, 1, true, "", false, true)); assertFalse(untold(u, t, 30000, 1, 1, false, "app", false, true));
+    }
     @Test public void theCarsOwnRadio() {
         for (String s : new String[] {"com.tw.radio", "com.syu.radio", "com.android.fmradio", "com.maker.fm"}) assertTrue(s, Logic.radio(s, "x"));
         assertTrue(Logic.radio("com.maker.tuner", "Radio")); assertTrue(Logic.radio("com.maker.tuner", "FM")); assertFalse(Logic.radio("com.google.android.youtube", "YouTube")); assertFalse(Logic.radio("com.tw.music", "Music"));

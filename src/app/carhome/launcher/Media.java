@@ -2,7 +2,9 @@ package app.carhome.launcher;
 
 import android.content.ComponentName;
 import android.content.Context;
+import android.media.AudioAttributes;
 import android.media.AudioManager;
+import android.media.AudioPlaybackConfiguration;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.MediaSession;
@@ -190,7 +192,7 @@ final class Media {
         if (now < told + EVENT || now < DriveService.beeps) return plays;
         int says = s == null ? PlaybackState.STATE_NONE : s.getState();
         boolean sound = sound();
-        if (sound && !sounded && now > told + SOUND) {
+        if (sound && !sounded && now > told + SOUND && !film) {
             plays = local() ? says == PlaybackState.STATE_PLAYING : says != PlaybackState.STATE_PAUSED;
         }
         sounded = sound;
@@ -260,25 +262,50 @@ final class Media {
     }
 
     private MediaController other() {
-        for (MediaController m : watched) if (!isPhone(m) && playing(m) && !echo(m)) return m;
+        for (MediaController m : watched) if (!isPhone(m) && playing(m) && !echo(m)) { tellers.add(m.getPackageName()); return m; }
         return null;
     }
 
     private final Logic.OneSound one = new Logic.OneSound();
     private String otherApp = "";
+    /** Apps that said themselves that they play, since the display was switched on. */
+    private final java.util.Set<String> tellers = new java.util.HashSet<>();
+    private final Logic.Untold untold = new Logic.Untold();
+    /** An app plays without saying so. film: sound that begins now is that of an app, not the phone's. */
+    boolean hidden;
+    private boolean film;
+
+    /** opened: the app last opened from Car Home, or empty. */
+    private void listenFor(boolean home, String opened) {
+        int films = 0, others = 0;
+        try {
+            for (AudioPlaybackConfiguration a : c.getSystemService(AudioManager.class).getActivePlaybackConfigurations()) {
+                int use = a.getAudioAttributes().getUsage(), kind = a.getAudioAttributes().getContentType();
+                if (use != AudioAttributes.USAGE_MEDIA && use != AudioAttributes.USAGE_GAME && use != AudioAttributes.USAGE_UNKNOWN) continue;
+                if (kind == AudioAttributes.CONTENT_TYPE_MOVIE) films++;
+                else if (kind != AudioAttributes.CONTENT_TYPE_SPEECH && kind != AudioAttributes.CONTENT_TYPE_SONIFICATION) others++;
+            }
+        } catch (RuntimeException e) { /* This display doesn't say. */ }
+        boolean tells = other() != null || tellers.contains(opened) && has(opened);
+        if (opened.isEmpty()) for (String t : tellers) tells |= has(t);
+        film = untold.more(films) || one.holds() && !home && !opened.isEmpty();
+        hidden = untold.step(SystemClock.elapsedRealtime(), films, others, home, opened, tells, playsOn());
+    }
 
     void forget() { one.reset(); }
 
     /**
      * Pauses the phone when another app begins to play, or that app when the phone does, and returns what it did.
-     * home: Car Home is in front. radio: the car's own radio is on, which Android knows nothing of.
+     * home: Car Home is in front. radio: the car's own radio is on, which Android knows nothing of. opened: the app last
+     * opened from Car Home, or empty.
      */
-    int oneSound(boolean muted, boolean home, boolean radio) {
+    int oneSound(boolean muted, boolean home, boolean radio, String opened) {
+        listenFor(home, opened);
         MediaController other = other(), car = car();
         if (car == null || muted) { one.reset(); return Logic.OneSound.NOTHING; }
-        if (other != null) otherApp = other.getPackageName();
+        if (other != null) otherApp = other.getPackageName(); else if (hidden) otherApp = "";
         boolean maybe = plays(), says = named(car) && playing(car), closed = !radio && !otherApp.isEmpty() && !has(otherApp);
-        int todo = one.step(SystemClock.elapsedRealtime(), other != null || radio, moved, gap, says, maybe, home || closed);
+        int todo = one.step(SystemClock.elapsedRealtime(), other != null || hidden || radio, moved, gap, says, maybe, home || closed);
         if (todo == Logic.OneSound.TURN_PHONE) toggle(false);
         else if (todo == Logic.OneSound.PLAY_PHONE) toggle(true);
         else if (todo == Logic.OneSound.PAUSE_PHONE) pausePhone();

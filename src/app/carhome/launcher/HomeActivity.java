@@ -120,6 +120,8 @@ public class HomeActivity extends Activity {
     private static boolean begun;
     /** The car's own radio was opened, and nothing else was started since. */
     private boolean radio, others;
+    /** The app last opened from here, until Car Home shows again; empty for the phone's own and the car's radio. */
+    private String inFront = "";
     /** When Mute was last touched here. */
     private long pressed = -9999;
     private int checks;
@@ -347,6 +349,7 @@ public class HomeActivity extends Activity {
         main.removeCallbacks(everySecond);
         main.post(everySecond);
         if (openBy >= 0) open();
+        inFront = "";
     }
 
     @Override protected void onPause() {
@@ -1317,7 +1320,7 @@ public class HomeActivity extends Activity {
             return;
         }
         boolean car = phoneApp && (phone.on() || media.heard()), loud = car && media.loud();
-        if (!car || media.local()) {
+        if (!car || media.local() || media.hidden) {
             focused = am.requestAudioFocus(focus, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
         }
         muted(true);
@@ -1408,12 +1411,12 @@ public class HomeActivity extends Activity {
         @Override public void run() {
             listens = phone.on() && oneSound();
             if (!listens) return;
-            boolean other = media.local();
+            boolean other = media.local() || media.hidden;
             if (other && !others) radio = false; // It took the radio's place.
             others = other;
-            if (media.oneSound(muted, visible, radio) == Logic.OneSound.PAUSE_OTHER && radio) {
+            if (media.oneSound(muted, visible, radio, inFront) == Logic.OneSound.PAUSE_OTHER && (radio || media.hidden && !media.local())) {
                 endRadio();
-                // Asking the radio for quiet may have stopped the phone as well.
+                // Asking the radio, or an app that can't be told to pause, for quiet may have stopped the phone as well.
                 main.postDelayed(() -> { if (!radio && !muted && phone.on() && !media.local() && !media.playsOn()) media.toggle(true); }, 4500);
             }
             main.postDelayed(this, 500);
@@ -1457,6 +1460,9 @@ public class HomeActivity extends Activity {
     private boolean go(Intent i) {
         start.end(); // From here on the driver decides what is in front.
         try {
+            ComponentName to = i.getComponent();
+            String app = to == null ? "" : to.getPackageName();
+            inFront = app.equals(Phone.APP) || app.equals(Apps.CARPLAY) || !app.isEmpty() && Apps.radio(this, app) ? "" : app;
             startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | (Intent.ACTION_MAIN.equals(i.getAction()) ? Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED : 0)));
             return true;
         } catch (RuntimeException e) {
